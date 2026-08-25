@@ -438,6 +438,292 @@ function assembleStep2(d) {
   ].filter(Boolean).join('\n');
 }
 
+// ── Step 3 helpers ────────────────────────────────────────────────────────────
+function buildStep3Prompt(d, ctx) {
+  const steps = d.workflowSteps.filter(s=>s.action.trim())
+    .map((s,i)=>`Step ${i+1}: ${s.action}${s.system?` — Tool/system: ${s.system}`:''}`).join('\n');
+  const pains = d.painPoints.filter(p=>p.trim()).map(p=>`• ${p}`).join('\n');
+  return `You are a senior facilitator for the Oracle AI Innovation Sprint Ideation Journey.
+
+Evaluate this USER JOURNEY MAP for:
+Company: ${ctx.companyName}
+Use Case: ${ctx.useCaseTitle}
+Problem from Step 1: ${ctx.problemStatement}
+Persona from Step 2: ${ctx.persona||'Not specified'}
+
+AS-IS WORKFLOW:
+${steps||'Not specified'}
+
+KEY PAIN POINTS:
+${pains||'Not specified'}
+
+WHERE AI INTERVENES: ${d.aiIntervention}
+
+TO-BE STATE: ${d.toBeState}
+
+Evaluate against these criteria:
+1. Describes CURRENT STATE workflow in specific steps — not the desired future state
+2. At least 2 specific PAIN POINTS are identified with enough context to act on
+3. Data or systems the persona touches are mentioned
+4. A clear AI INTERVENTION POINT is identified
+5. Brief TO-BE state description is included
+
+Be constructive but direct.
+
+Respond ONLY with valid JSON, no markdown:
+{"approved":false,"quality":"needs_work","summary":"","issues":[],"suggestions":[]}`;
+}
+
+function assembleStep3(d) {
+  const steps = d.workflowSteps.filter(s=>s.action.trim())
+    .map((s,i)=>`Step ${i+1}: ${s.action}${s.system?` — Tool/system: ${s.system}`:''}`);
+  const pains = d.painPoints.filter(p=>p.trim());
+  return [
+    steps.length ? `AS-IS WORKFLOW:\n${steps.join('\n')}` : null,
+    ``,
+    pains.length ? `KEY PAIN POINTS:\n${pains.map(p=>`• ${p}`).join('\n')}` : null,
+    ``,
+    d.aiIntervention ? `Where AI intervenes: ${d.aiIntervention}` : null,
+    d.toBeState ? `TO-BE state: ${d.toBeState}` : null,
+  ].filter(Boolean).join('\n');
+}
+
+// ── Step 4 helpers ────────────────────────────────────────────────────────────
+function buildStep4Prompt(d, ctx) {
+  const scenarios = d.scenarios.map((s,i)=>
+    `SCENARIO ${i+1}:\nGIVEN: ${s.given}\nWHEN: ${s.when}\nTHEN: ${s.then}\nWOW: ${s.wow}`
+  ).join('\n\n');
+  return `You are a senior facilitator for the Oracle AI Innovation Sprint Ideation Journey.
+
+Evaluate these DEMO SCENARIOS for:
+Company: ${ctx.companyName}
+Use Case: ${ctx.useCaseTitle}
+Problem from Step 1: ${ctx.problemStatement}
+
+${scenarios}
+
+Evaluate against these criteria:
+1. All four elements present: GIVEN, WHEN, THEN, WOW
+2. GIVEN establishes specific realistic context
+3. WHEN is a specific observable trigger
+4. THEN describes a specific AI output — not just "AI processes it"
+5. WOW describes a concrete moment of executive-visible value
+6. Achievable as a prototype in 24–48 hours
+
+Respond ONLY with valid JSON, no markdown:
+{"approved":false,"quality":"needs_work","summary":"","issues":[],"suggestions":[]}`;
+}
+
+function assembleStep4(d) {
+  return d.scenarios.map((s,i)=>
+    `SCENARIO ${i+1}\nGIVEN: ${s.given}\nWHEN: ${s.when}\nTHEN: ${s.then}\nWOW: ${s.wow}`
+  ).join('\n\n');
+}
+
+// ── Step 5 helpers ────────────────────────────────────────────────────────────
+function buildStep5Prompt(d, ctx) {
+  const inS = d.inScope.filter(x=>x.trim()).map(x=>`• ${x}`).join('\n');
+  const outS = d.outOfScope.filter(x=>x.trim()).map(x=>`• ${x}`).join('\n');
+  return `You are a senior facilitator for the Oracle AI Innovation Sprint Ideation Journey.
+
+Evaluate this PROTOTYPE SCOPE for:
+Company: ${ctx.companyName}
+Use Case: ${ctx.useCaseTitle}
+
+IN SCOPE:
+${inS||'Not specified'}
+
+OUT OF SCOPE:
+${outS||'Not specified'}
+
+FIDELITY NOTE: ${d.fidelityNote||'Not specified'}
+
+Evaluate against these criteria:
+1. IN SCOPE lists SPECIFIC features — not vague capabilities
+2. OUT OF SCOPE explicitly names excluded things
+3. Realistic for 24–48 hour build
+4. No specific Oracle products mandated
+5. Scope maps to the demo scenarios from Step 4
+
+Respond ONLY with valid JSON, no markdown:
+{"approved":false,"quality":"needs_work","summary":"","issues":[],"suggestions":[]}`;
+}
+
+function assembleStep5(d) {
+  const inS = d.inScope.filter(x=>x.trim());
+  const outS = d.outOfScope.filter(x=>x.trim());
+  return [
+    inS.length ? `IN SCOPE:\n${inS.map(x=>`• ${x}`).join('\n')}` : null,
+    ``,
+    outS.length ? `OUT OF SCOPE:\n${outS.map(x=>`• ${x}`).join('\n')}` : null,
+    d.fidelityNote ? `Fidelity note: ${d.fidelityNote}` : null,
+  ].filter(Boolean).join('\n');
+}
+
+// ── Step 6 helpers ────────────────────────────────────────────────────────────
+function buildStep6Prompt(d, ctx) {
+  const b = d.businessOutcomes.filter(x=>x.trim()).map(x=>`• ${x}`).join('\n');
+  const t = d.technicalFeasibility.filter(x=>x.trim()).map(x=>`• ${x}`).join('\n');
+  const e = d.executiveConfidence.filter(x=>x.trim()).map(x=>`• ${x}`).join('\n');
+  return `You are a senior facilitator for the Oracle AI Innovation Sprint Ideation Journey.
+
+Evaluate these SUCCESS CRITERIA for:
+Company: ${ctx.companyName}
+Use Case: ${ctx.useCaseTitle}
+Problem from Step 1: ${ctx.problemStatement}
+
+BUSINESS OUTCOME:
+${b||'Not specified'}
+
+TECHNICAL FEASIBILITY:
+${t||'Not specified'}
+
+EXECUTIVE CONFIDENCE:
+${e||'Not specified'}
+
+Evaluate against these criteria:
+1. BUSINESS OUTCOME includes at least one measurable metric
+2. TECHNICAL FEASIBILITY defines what must work in the prototype — specific, testable
+3. EXECUTIVE CONFIDENCE describes what an exec needs to see or experience to vote yes
+4. All criteria are observable — not subjective
+5. Criteria connect to the problem statement from Step 1
+
+Respond ONLY with valid JSON, no markdown:
+{"approved":false,"quality":"needs_work","summary":"","issues":[],"suggestions":[]}`;
+}
+
+function assembleStep6(d) {
+  const b = d.businessOutcomes.filter(x=>x.trim());
+  const t = d.technicalFeasibility.filter(x=>x.trim());
+  const e = d.executiveConfidence.filter(x=>x.trim());
+  return [
+    b.length ? `BUSINESS OUTCOME:\n${b.map(x=>`• ${x}`).join('\n')}` : null,
+    ``,
+    t.length ? `TECHNICAL FEASIBILITY:\n${t.map(x=>`• ${x}`).join('\n')}` : null,
+    ``,
+    e.length ? `EXECUTIVE CONFIDENCE:\n${e.map(x=>`• ${x}`).join('\n')}` : null,
+  ].filter(Boolean).join('\n');
+}
+
+// ── Step 7 helpers ────────────────────────────────────────────────────────────
+function buildStep7Prompt(d, ctx) {
+  const types = d.dataTypes.filter(x=>x.type.trim()).map(x=>`• ${x.type}${x.volume?` — Volume: ${x.volume}`:''}`).join('\n');
+  const chars = d.characteristics.filter(x=>x.trim()).map(x=>`• ${x}`).join('\n');
+  const sens = d.sensitiveFields.filter(x=>x.trim()).map(x=>`• ${x}`).join('\n');
+  const rules = d.businessRules.filter(x=>x.trim()).map(x=>`• ${x}`).join('\n');
+  return `You are a senior facilitator for the Oracle AI Innovation Sprint Ideation Journey.
+
+Evaluate these SYNTHETIC DATA requirements for:
+Company: ${ctx.companyName}
+Use Case: ${ctx.useCaseTitle}
+
+DATA TYPES NEEDED:
+${types||'Not specified'}
+
+KEY CHARACTERISTICS:
+${chars||'Not specified'}
+
+SENSITIVE FIELDS (fabricated):
+${sens||'Not specified'}
+
+BUSINESS RULES:
+${rules||'Not specified'}
+
+DEMO PLANTS: ${d.demoPlants||'Not specified'}
+
+Evaluate against these criteria:
+1. SPECIFIC data types are named — not just "sample data"
+2. Volume is estimated
+3. Key characteristics are described
+4. Sensitive fields are identified
+5. Business rules or constraints are documented
+6. Demo plants are mentioned or implied
+
+Respond ONLY with valid JSON, no markdown:
+{"approved":false,"quality":"needs_work","summary":"","issues":[],"suggestions":[]}`;
+}
+
+function assembleStep7(d) {
+  const types = d.dataTypes.filter(x=>x.type.trim());
+  const chars = d.characteristics.filter(x=>x.trim());
+  const sens = d.sensitiveFields.filter(x=>x.trim());
+  const rules = d.businessRules.filter(x=>x.trim());
+  return [
+    types.length ? `DATA TYPES NEEDED:\n${types.map(x=>`• ${x.type}${x.volume?` — Volume: ${x.volume}`:''}`).join('\n')}` : null,
+    ``,
+    chars.length ? `KEY CHARACTERISTICS:\n${chars.map(x=>`• ${x}`).join('\n')}` : null,
+    ``,
+    sens.length ? `SENSITIVE FIELDS:\n${sens.map(x=>`• ${x}`).join('\n')}` : null,
+    ``,
+    rules.length ? `BUSINESS RULES:\n${rules.map(x=>`• ${x}`).join('\n')}` : null,
+    ``,
+    d.demoPlants ? `DEMO PLANTS:\n${d.demoPlants}` : null,
+  ].filter(Boolean).join('\n');
+}
+
+// ── Step 8 helpers ────────────────────────────────────────────────────────────
+function buildStep8Prompt(d, ctx) {
+  return `You are a senior facilitator for the Oracle AI Innovation Sprint Ideation Journey.
+
+Evaluate this TEAM MAKEUP for:
+Company: ${ctx.companyName}
+Use Case: ${ctx.useCaseTitle}
+
+CUSTOMER TEAM:
+Business Owner: ${d.businessOwner||'Not specified'}
+Subject Matter Expert: ${d.sme||'Not specified'}
+Executive Sponsor: ${d.execSponsor||'Not specified'} — Day 2 attendance: ${d.execAttending||'Not specified'}
+
+ORACLE TEAM:
+Delivery Lead: ${d.deliveryLead||'Not specified'}
+Technical Lead: ${d.technicalLead||'Not specified'}
+UX Designer: ${d.uxDesigner||'Not specified'}
+
+EXTENDED TEAM:
+University Ambassador: ${d.universityAmbassador||'Not specified'}
+Partner: ${d.partner||'Not specified'}
+Oracle AI Specialist: ${d.aiSpecialist||'Not specified'}
+
+CALENDAR:
+Day 1: ${d.day1Date||'Not specified'}
+Day 2: ${d.day2Date||'Not specified'}
+Exec Day 2 readout confirmed: ${d.calendarConfirmed||'Not specified'}
+
+Evaluate against these criteria:
+1. Customer REQUIRED roles addressed: Business Owner and Subject Matter Expert
+2. Oracle REQUIRED roles addressed: Delivery Lead and Technical Lead
+3. Executive Sponsor attendance for Day 2 is addressed
+4. Optional roles acknowledged
+5. Full-day availability for required participants mentioned or implied (Day 1 / Day 2 dates present)
+
+Respond ONLY with valid JSON, no markdown:
+{"approved":false,"quality":"needs_work","summary":"","issues":[],"suggestions":[]}`;
+}
+
+function assembleStep8(d) {
+  return [
+    `CUSTOMER TEAM:`,
+    `• Business Owner: ${d.businessOwner}`,
+    `• SME: ${d.sme}`,
+    `• Executive Sponsor: ${d.execSponsor}${d.execAttending?` — Day 2: ${d.execAttending}`:''}`,
+    ``,
+    `ORACLE TEAM:`,
+    `• Delivery Lead: ${d.deliveryLead}`,
+    `• Technical Lead: ${d.technicalLead}`,
+    d.uxDesigner ? `• UX Designer: ${d.uxDesigner}` : null,
+    ``,
+    (d.universityAmbassador||d.partner||d.aiSpecialist) ? `EXTENDED TEAM:` : null,
+    d.universityAmbassador ? `• University Ambassador: ${d.universityAmbassador}` : null,
+    d.partner ? `• Partner: ${d.partner}` : null,
+    d.aiSpecialist ? `• Oracle AI Specialist: ${d.aiSpecialist}` : null,
+    ``,
+    `CALENDAR:`,
+    `• Day 1: ${d.day1Date}`,
+    `• Day 2: ${d.day2Date}`,
+    d.calendarConfirmed ? `• Exec Day 2 readout: ${d.calendarConfirmed}` : null,
+  ].filter(Boolean).join('\n');
+}
+
 // ── AI review (calls server-side proxy — key stays on the server) ─────────────
 async function reviewWithAI(prompt) {
   try {
@@ -874,6 +1160,786 @@ function Step2Form({data, onChange, showVal}) {
   );
 }
 
+// ── Step 3 form component ─────────────────────────────────────────────────────
+function Step3Form({data, onChange, showVal}) {
+  const set = (k,v) => onChange({...data,[k]:v});
+
+  const addWorkflowStep = () => {
+    if(data.workflowSteps.length < 6) onChange({...data, workflowSteps:[...data.workflowSteps,{action:"",system:""}]});
+  };
+  const updateWorkflowStep = (idx,field,val) => {
+    const w=[...data.workflowSteps]; w[idx]={...w[idx],[field]:val}; onChange({...data,workflowSteps:w});
+  };
+  const removeWorkflowStep = idx => {
+    onChange({...data, workflowSteps:data.workflowSteps.filter((_,i)=>i!==idx)});
+  };
+
+  const addPainPoint = () => {
+    if(data.painPoints.length < 4) onChange({...data, painPoints:[...data.painPoints,""]});
+  };
+  const updatePainPoint = (idx,val) => {
+    const p=[...data.painPoints]; p[idx]=val; onChange({...data,painPoints:p});
+  };
+  const removePainPoint = idx => {
+    onChange({...data, painPoints:data.painPoints.filter((_,i)=>i!==idx)});
+  };
+
+  const req = (k,min=1) => showVal && (data[k]?.trim?.()?.length||0)<min;
+
+  const SectionCard = ({title,children}) => (
+    <div style={{marginBottom:"1.1rem",border:`1px solid ${C.creamDk}`,borderRadius:6,overflow:"hidden"}}>
+      <div style={{padding:"0.5rem 1rem",background:C.cream,borderBottom:`1px solid ${C.creamDk}`,
+        display:"flex",alignItems:"center",gap:"0.5rem"}}>
+        <div style={{width:"2px",height:"1rem",background:C.gold,borderRadius:1}}/>
+        <span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.72rem",fontWeight:700,
+          letterSpacing:"0.16em",textTransform:"uppercase",color:C.faint}}>{title}</span>
+      </div>
+      <div style={{padding:"1rem",background:C.white,display:"flex",flexDirection:"column",gap:"0.75rem"}}>
+        {children}
+      </div>
+    </div>
+  );
+
+  const Label = ({text,required=true,hint}) => (
+    <div style={{marginBottom:"0.3rem"}}>
+      <span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.78rem",fontWeight:600,color:C.muted}}>
+        {text}
+      </span>
+      {required&&<span style={{color:C.gold,marginLeft:"0.2rem"}}>*</span>}
+      {hint&&<span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.73rem",color:C.faint,marginLeft:"0.4rem"}}>— {hint}</span>}
+    </div>
+  );
+
+  const filledSteps = data.workflowSteps.filter(s=>s.action.trim()).length;
+  const filledPains = data.painPoints.filter(p=>p.trim()).length;
+
+  return (
+    <div>
+      <SectionCard title="AS-IS Workflow">
+        <div>
+          <Label text="Walk through the current process step by step" hint="add up to 6 steps"/>
+          <div style={{display:"flex",flexDirection:"column",gap:"0.5rem"}}>
+            {data.workflowSteps.map((s,idx)=>(
+              <div key={idx} style={{display:"flex",alignItems:"flex-start",gap:"0.5rem"}}>
+                <div style={{
+                  width:"1.4rem",height:"1.4rem",borderRadius:"50%",
+                  background:C.cream,border:`1px solid ${C.creamDk}`,
+                  display:"flex",alignItems:"center",justifyContent:"center",
+                  fontFamily:"Georgia,serif",fontSize:"0.75rem",fontStyle:"italic",
+                  color:C.gold,flexShrink:0,marginTop:"0.15rem",
+                }}>{idx+1}</div>
+                <div style={{flex:1,display:"grid",gridTemplateColumns:"2fr 1fr",gap:"0.4rem"}}>
+                  <input type="text" value={s.action}
+                    onChange={e=>updateWorkflowStep(idx,"action",e.target.value)}
+                    placeholder={idx===0?"e.g. Analyst receives invoice via email or ERP portal":"What happens at this step"}
+                    style={inputBase()}/>
+                  <input type="text" value={s.system}
+                    onChange={e=>updateWorkflowStep(idx,"system",e.target.value)}
+                    placeholder="Tool / system"
+                    style={inputBase()}/>
+                </div>
+                {data.workflowSteps.length>1&&(
+                  <button onClick={()=>removeWorkflowStep(idx)} type="button" style={{
+                    width:"1.5rem",height:"1.5rem",borderRadius:"50%",
+                    background:C.cream,border:`1px solid ${C.creamDk}`,
+                    color:C.faint,cursor:"pointer",fontSize:"0.85rem",
+                    display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,marginTop:"0.05rem",
+                  }}>×</button>
+                )}
+              </div>
+            ))}
+          </div>
+          {showVal&&filledSteps<2&&(
+            <div style={{fontSize:"0.72rem",color:C.red,marginTop:"0.3rem"}}>Add at least 2 workflow steps</div>
+          )}
+          {data.workflowSteps.length<6&&(
+            <button onClick={addWorkflowStep} type="button" style={{
+              marginTop:"0.4rem",padding:"0.3rem 0.7rem",
+              background:C.ivory,border:`1px dashed ${C.creamDk}`,
+              borderRadius:4,cursor:"pointer",
+              fontFamily:"system-ui,sans-serif",fontSize:"0.78rem",color:C.faint,
+            }}>
+              + Add another step
+            </button>
+          )}
+        </div>
+      </SectionCard>
+
+      <SectionCard title="Pain Points">
+        <div>
+          <Label text="Where does it slow down or go wrong?" hint="add up to 4 — be specific about cost and frequency"/>
+          <div style={{display:"flex",flexDirection:"column",gap:"0.4rem"}}>
+            {data.painPoints.map((p,idx)=>(
+              <div key={idx} style={{display:"flex",alignItems:"center",gap:"0.5rem"}}>
+                <input type="text" value={p}
+                  onChange={e=>updatePainPoint(idx,e.target.value)}
+                  placeholder="e.g. Duplicate detection is fully manual — 40–50 invoices/day, catches ~5%"
+                  style={{...inputBase(),flex:1}}/>
+                {data.painPoints.length>1&&(
+                  <button onClick={()=>removePainPoint(idx)} type="button" style={{
+                    width:"1.5rem",height:"1.5rem",borderRadius:"50%",
+                    background:C.cream,border:`1px solid ${C.creamDk}`,
+                    color:C.faint,cursor:"pointer",fontSize:"0.85rem",
+                    display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,
+                  }}>×</button>
+                )}
+              </div>
+            ))}
+          </div>
+          {showVal&&filledPains<1&&(
+            <div style={{fontSize:"0.72rem",color:C.red,marginTop:"0.3rem"}}>Add at least 1 pain point</div>
+          )}
+          {data.painPoints.length<4&&(
+            <button onClick={addPainPoint} type="button" style={{
+              marginTop:"0.4rem",padding:"0.3rem 0.7rem",
+              background:C.ivory,border:`1px dashed ${C.creamDk}`,
+              borderRadius:4,cursor:"pointer",
+              fontFamily:"system-ui,sans-serif",fontSize:"0.78rem",color:C.faint,
+            }}>
+              + Add another pain point
+            </button>
+          )}
+        </div>
+      </SectionCard>
+
+      <SectionCard title="AI Intervention & TO-BE State">
+        <div>
+          <Label text="Where in the workflow would AI intervene?"/>
+          <textarea value={data.aiIntervention}
+            onChange={e=>set("aiIntervention",e.target.value)}
+            placeholder="e.g. Between Step 1 and Step 2 — AI scans invoices against payment history and flags likely duplicates with a confidence score before the analyst opens them."
+            rows={2}
+            style={{...inputBase(req("aiIntervention",20)),resize:"vertical",lineHeight:1.65}}/>
+          {req("aiIntervention",20)&&<div style={{fontSize:"0.72rem",color:C.red,marginTop:"0.25rem"}}>Required — be specific about where AI enters (minimum 20 characters)</div>}
+        </div>
+
+        <div>
+          <Label text="Describe the TO-BE state" hint="what does the improved workflow look like with AI?"/>
+          <textarea value={data.toBeState}
+            onChange={e=>set("toBeState",e.target.value)}
+            placeholder="e.g. Analyst opens a queue with invoices ranked by AI duplicate risk. High-confidence duplicates are held for one-click confirmation rather than manual lookup."
+            rows={3}
+            style={{...inputBase(req("toBeState",20)),resize:"vertical",lineHeight:1.65}}/>
+          {req("toBeState",20)&&<div style={{fontSize:"0.72rem",color:C.red,marginTop:"0.25rem"}}>Required (minimum 20 characters)</div>}
+        </div>
+      </SectionCard>
+    </div>
+  );
+}
+
+// ── Step 4 form component ─────────────────────────────────────────────────────
+function Step4Form({data, onChange, showVal}) {
+  const addScenario = () => {
+    if(data.scenarios.length < 3) onChange({...data, scenarios:[...data.scenarios,{given:"",when:"",then:"",wow:""}]});
+  };
+  const updateScenario = (idx,field,val) => {
+    const s=[...data.scenarios]; s[idx]={...s[idx],[field]:val}; onChange({...data,scenarios:s});
+  };
+  const removeScenario = idx => {
+    onChange({...data, scenarios:data.scenarios.filter((_,i)=>i!==idx)});
+  };
+
+  const req = (idx,field,min=1) => showVal && (data.scenarios[idx][field]?.trim?.()?.length||0)<min;
+
+  const SectionCard = ({title,children}) => (
+    <div style={{marginBottom:"1.1rem",border:`1px solid ${C.creamDk}`,borderRadius:6,overflow:"hidden"}}>
+      <div style={{padding:"0.5rem 1rem",background:C.cream,borderBottom:`1px solid ${C.creamDk}`,
+        display:"flex",alignItems:"center",gap:"0.5rem"}}>
+        <div style={{width:"2px",height:"1rem",background:C.gold,borderRadius:1}}/>
+        <span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.72rem",fontWeight:700,
+          letterSpacing:"0.16em",textTransform:"uppercase",color:C.faint}}>{title}</span>
+      </div>
+      <div style={{padding:"1rem",background:C.white,display:"flex",flexDirection:"column",gap:"0.75rem"}}>
+        {children}
+      </div>
+    </div>
+  );
+
+  const Label = ({text,required=true,hint}) => (
+    <div style={{marginBottom:"0.3rem"}}>
+      <span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.78rem",fontWeight:600,color:C.muted}}>
+        {text}
+      </span>
+      {required&&<span style={{color:C.gold,marginLeft:"0.2rem"}}>*</span>}
+      {hint&&<span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.73rem",color:C.faint,marginLeft:"0.4rem"}}>— {hint}</span>}
+    </div>
+  );
+
+  const fields = [
+    {key:"given",label:"GIVEN",hint:"the starting context — who, where, what situation",ph:"e.g. The AP Analyst has 47 invoices in her morning queue, including 3 from vendors she's flagged before.",min:15},
+    {key:"when",label:"WHEN",hint:"the specific trigger or action",ph:"e.g. She opens the AI-assisted invoice review dashboard.",min:10},
+    {key:"then",label:"THEN",hint:"what the AI specifically produces — be concrete",ph:"e.g. The AI ranks all 47 invoices by duplicate risk score, highlighting the top 3 with a plain-English explanation.",min:15},
+    {key:"wow",label:"WOW",hint:"the moment that makes an executive decide this is worth it",ph:"e.g. The CFO leans forward when the AI explains WHY it flagged an invoice — before the analyst has touched anything.",min:20},
+  ];
+
+  return (
+    <div>
+      {data.scenarios.map((sc,idx)=>(
+        <SectionCard key={idx} title={`Scenario ${idx+1}${idx===0?" (required)":""}`}>
+          {fields.map(f=>(
+            <div key={f.key}>
+              <Label text={f.label} hint={f.hint} required={idx===0}/>
+              <textarea value={sc[f.key]}
+                onChange={e=>updateScenario(idx,f.key,e.target.value)}
+                placeholder={f.ph}
+                rows={2}
+                style={{...inputBase(idx===0&&req(idx,f.key,f.min)),resize:"vertical",lineHeight:1.65}}/>
+              {idx===0&&req(idx,f.key,f.min)&&<div style={{fontSize:"0.72rem",color:C.red,marginTop:"0.25rem"}}>Required</div>}
+            </div>
+          ))}
+          {data.scenarios.length>1&&(
+            <button onClick={()=>removeScenario(idx)} type="button" style={{
+              alignSelf:"flex-start",padding:"0.3rem 0.7rem",
+              background:C.white,border:`1px solid ${C.creamDk}`,
+              borderRadius:4,cursor:"pointer",
+              fontFamily:"system-ui,sans-serif",fontSize:"0.76rem",color:C.red,
+            }}>
+              Remove this scenario
+            </button>
+          )}
+        </SectionCard>
+      ))}
+      {data.scenarios.length<3&&(
+        <button onClick={addScenario} type="button" style={{
+          padding:"0.4rem 0.8rem",
+          background:C.ivory,border:`1px dashed ${C.creamDk}`,
+          borderRadius:4,cursor:"pointer",
+          fontFamily:"system-ui,sans-serif",fontSize:"0.8rem",color:C.faint,marginBottom:"1rem",
+        }}>
+          + Add another scenario
+        </button>
+      )}
+    </div>
+  );
+}
+
+// ── Step 5 form component ─────────────────────────────────────────────────────
+function Step5Form({data, onChange, showVal}) {
+  const set = (k,v) => onChange({...data,[k]:v});
+
+  const addItem = (key,max) => {
+    if(data[key].length < max) onChange({...data, [key]:[...data[key],""]});
+  };
+  const updateItem = (key,idx,val) => {
+    const arr=[...data[key]]; arr[idx]=val; onChange({...data,[key]:arr});
+  };
+  const removeItem = (key,idx) => {
+    onChange({...data, [key]:data[key].filter((_,i)=>i!==idx)});
+  };
+
+  const SectionCard = ({title,children}) => (
+    <div style={{marginBottom:"1.1rem",border:`1px solid ${C.creamDk}`,borderRadius:6,overflow:"hidden"}}>
+      <div style={{padding:"0.5rem 1rem",background:C.cream,borderBottom:`1px solid ${C.creamDk}`,
+        display:"flex",alignItems:"center",gap:"0.5rem"}}>
+        <div style={{width:"2px",height:"1rem",background:C.gold,borderRadius:1}}/>
+        <span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.72rem",fontWeight:700,
+          letterSpacing:"0.16em",textTransform:"uppercase",color:C.faint}}>{title}</span>
+      </div>
+      <div style={{padding:"1rem",background:C.white,display:"flex",flexDirection:"column",gap:"0.75rem"}}>
+        {children}
+      </div>
+    </div>
+  );
+
+  const Label = ({text,required=true,hint}) => (
+    <div style={{marginBottom:"0.3rem"}}>
+      <span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.78rem",fontWeight:600,color:C.muted}}>
+        {text}
+      </span>
+      {required&&<span style={{color:C.gold,marginLeft:"0.2rem"}}>*</span>}
+      {hint&&<span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.73rem",color:C.faint,marginLeft:"0.4rem"}}>— {hint}</span>}
+    </div>
+  );
+
+  const ListField = ({listKey,label,hint,placeholder,max,minFilled}) => {
+    const filled = data[listKey].filter(x=>x.trim()).length;
+    return (
+      <div>
+        <Label text={label} hint={hint}/>
+        <div style={{display:"flex",flexDirection:"column",gap:"0.4rem"}}>
+          {data[listKey].map((v,idx)=>(
+            <div key={idx} style={{display:"flex",alignItems:"center",gap:"0.5rem"}}>
+              <input type="text" value={v}
+                onChange={e=>updateItem(listKey,idx,e.target.value)}
+                placeholder={placeholder}
+                style={{...inputBase(),flex:1}}/>
+              {data[listKey].length>1&&(
+                <button onClick={()=>removeItem(listKey,idx)} type="button" style={{
+                  width:"1.5rem",height:"1.5rem",borderRadius:"50%",
+                  background:C.cream,border:`1px solid ${C.creamDk}`,
+                  color:C.faint,cursor:"pointer",fontSize:"0.85rem",
+                  display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,
+                }}>×</button>
+              )}
+            </div>
+          ))}
+        </div>
+        {showVal&&filled<minFilled&&(
+          <div style={{fontSize:"0.72rem",color:C.red,marginTop:"0.3rem"}}>Add at least {minFilled} item{minFilled>1?"s":""}</div>
+        )}
+        {data[listKey].length<max&&(
+          <button onClick={()=>addItem(listKey,max)} type="button" style={{
+            marginTop:"0.4rem",padding:"0.3rem 0.7rem",
+            background:C.ivory,border:`1px dashed ${C.creamDk}`,
+            borderRadius:4,cursor:"pointer",
+            fontFamily:"system-ui,sans-serif",fontSize:"0.78rem",color:C.faint,
+          }}>
+            + Add another
+          </button>
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <div>
+      <SectionCard title="In Scope">
+        <ListField listKey="inScope" label="What WILL the prototype demonstrate?" hint="add up to 6 — specific features, not goals"
+          placeholder="e.g. Invoice queue UI ranking invoices by AI duplicate risk score" max={6} minFilled={2}/>
+      </SectionCard>
+
+      <SectionCard title="Out of Scope">
+        <ListField listKey="outOfScope" label="What will NOT be built?" hint="add up to 6 — be explicit"
+          placeholder="e.g. Real SAP integration (simulated data source)" max={6} minFilled={2}/>
+      </SectionCard>
+
+      <SectionCard title="Fidelity Note">
+        <div>
+          <Label text="Any notes on what 'done' looks like" required={false}/>
+          <textarea value={data.fidelityNote}
+            onChange={e=>set("fidelityNote",e.target.value)}
+            placeholder="e.g. Functional but not production-polished. Synthetic data. AI uses a prompt-based classifier for the demo."
+            rows={2}
+            style={{...inputBase(),resize:"vertical",lineHeight:1.65}}/>
+        </div>
+      </SectionCard>
+    </div>
+  );
+}
+
+// ── Step 6 form component ─────────────────────────────────────────────────────
+function Step6Form({data, onChange, showVal}) {
+  const addItem = (key,max) => {
+    if(data[key].length < max) onChange({...data, [key]:[...data[key],""]});
+  };
+  const updateItem = (key,idx,val) => {
+    const arr=[...data[key]]; arr[idx]=val; onChange({...data,[key]:arr});
+  };
+  const removeItem = (key,idx) => {
+    onChange({...data, [key]:data[key].filter((_,i)=>i!==idx)});
+  };
+
+  const SectionCard = ({title,children}) => (
+    <div style={{marginBottom:"1.1rem",border:`1px solid ${C.creamDk}`,borderRadius:6,overflow:"hidden"}}>
+      <div style={{padding:"0.5rem 1rem",background:C.cream,borderBottom:`1px solid ${C.creamDk}`,
+        display:"flex",alignItems:"center",gap:"0.5rem"}}>
+        <div style={{width:"2px",height:"1rem",background:C.gold,borderRadius:1}}/>
+        <span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.72rem",fontWeight:700,
+          letterSpacing:"0.16em",textTransform:"uppercase",color:C.faint}}>{title}</span>
+      </div>
+      <div style={{padding:"1rem",background:C.white,display:"flex",flexDirection:"column",gap:"0.75rem"}}>
+        {children}
+      </div>
+    </div>
+  );
+
+  const Label = ({text,required=true,hint}) => (
+    <div style={{marginBottom:"0.3rem"}}>
+      <span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.78rem",fontWeight:600,color:C.muted}}>
+        {text}
+      </span>
+      {required&&<span style={{color:C.gold,marginLeft:"0.2rem"}}>*</span>}
+      {hint&&<span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.73rem",color:C.faint,marginLeft:"0.4rem"}}>— {hint}</span>}
+    </div>
+  );
+
+  const ListField = ({listKey,label,hint,placeholder,max,minFilled}) => {
+    const filled = data[listKey].filter(x=>x.trim()).length;
+    return (
+      <div>
+        <Label text={label} hint={hint}/>
+        <div style={{display:"flex",flexDirection:"column",gap:"0.4rem"}}>
+          {data[listKey].map((v,idx)=>(
+            <div key={idx} style={{display:"flex",alignItems:"center",gap:"0.5rem"}}>
+              <input type="text" value={v}
+                onChange={e=>updateItem(listKey,idx,e.target.value)}
+                placeholder={placeholder}
+                style={{...inputBase(),flex:1}}/>
+              {data[listKey].length>1&&(
+                <button onClick={()=>removeItem(listKey,idx)} type="button" style={{
+                  width:"1.5rem",height:"1.5rem",borderRadius:"50%",
+                  background:C.cream,border:`1px solid ${C.creamDk}`,
+                  color:C.faint,cursor:"pointer",fontSize:"0.85rem",
+                  display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,
+                }}>×</button>
+              )}
+            </div>
+          ))}
+        </div>
+        {showVal&&filled<minFilled&&(
+          <div style={{fontSize:"0.72rem",color:C.red,marginTop:"0.3rem"}}>Add at least {minFilled} item{minFilled>1?"s":""}</div>
+        )}
+        {data[listKey].length<max&&(
+          <button onClick={()=>addItem(listKey,max)} type="button" style={{
+            marginTop:"0.4rem",padding:"0.3rem 0.7rem",
+            background:C.ivory,border:`1px dashed ${C.creamDk}`,
+            borderRadius:4,cursor:"pointer",
+            fontFamily:"system-ui,sans-serif",fontSize:"0.78rem",color:C.faint,
+          }}>
+            + Add another
+          </button>
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <div>
+      <SectionCard title="Business Outcome">
+        <ListField listKey="businessOutcomes" label="What measurable improvement does this point toward?" hint="add up to 4 — include numbers, even rough ones"
+          placeholder="e.g. Reduce manual invoice review time from 45 min/day to under 5 min/day" max={4} minFilled={1}/>
+      </SectionCard>
+
+      <SectionCard title="Technical Feasibility">
+        <ListField listKey="technicalFeasibility" label="What must work in the prototype for the demo to be credible?" hint="add up to 4 — specific and testable"
+          placeholder="e.g. AI correctly flags at least 4 of 5 planted duplicate invoices" max={4} minFilled={1}/>
+      </SectionCard>
+
+      <SectionCard title="Executive Confidence">
+        <ListField listKey="executiveConfidence" label="What would the exec audience need to see to vote yes?" hint="add up to 4"
+          placeholder="e.g. CFO sees AI explain WHY it flagged an invoice before the analyst touches it" max={4} minFilled={1}/>
+      </SectionCard>
+    </div>
+  );
+}
+
+// ── Step 7 form component ─────────────────────────────────────────────────────
+function Step7Form({data, onChange, showVal}) {
+  const set = (k,v) => onChange({...data,[k]:v});
+
+  const addDataType = () => {
+    if(data.dataTypes.length < 5) onChange({...data, dataTypes:[...data.dataTypes,{type:"",volume:""}]});
+  };
+  const updateDataType = (idx,field,val) => {
+    const arr=[...data.dataTypes]; arr[idx]={...arr[idx],[field]:val}; onChange({...data,dataTypes:arr});
+  };
+  const removeDataType = idx => {
+    onChange({...data, dataTypes:data.dataTypes.filter((_,i)=>i!==idx)});
+  };
+
+  const addItem = (key,max) => {
+    if(data[key].length < max) onChange({...data, [key]:[...data[key],""]});
+  };
+  const updateItem = (key,idx,val) => {
+    const arr=[...data[key]]; arr[idx]=val; onChange({...data,[key]:arr});
+  };
+  const removeItem = (key,idx) => {
+    onChange({...data, [key]:data[key].filter((_,i)=>i!==idx)});
+  };
+
+  const req = (k,min=1) => showVal && (data[k]?.trim?.()?.length||0)<min;
+
+  const SectionCard = ({title,children}) => (
+    <div style={{marginBottom:"1.1rem",border:`1px solid ${C.creamDk}`,borderRadius:6,overflow:"hidden"}}>
+      <div style={{padding:"0.5rem 1rem",background:C.cream,borderBottom:`1px solid ${C.creamDk}`,
+        display:"flex",alignItems:"center",gap:"0.5rem"}}>
+        <div style={{width:"2px",height:"1rem",background:C.gold,borderRadius:1}}/>
+        <span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.72rem",fontWeight:700,
+          letterSpacing:"0.16em",textTransform:"uppercase",color:C.faint}}>{title}</span>
+      </div>
+      <div style={{padding:"1rem",background:C.white,display:"flex",flexDirection:"column",gap:"0.75rem"}}>
+        {children}
+      </div>
+    </div>
+  );
+
+  const Label = ({text,required=true,hint}) => (
+    <div style={{marginBottom:"0.3rem"}}>
+      <span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.78rem",fontWeight:600,color:C.muted}}>
+        {text}
+      </span>
+      {required&&<span style={{color:C.gold,marginLeft:"0.2rem"}}>*</span>}
+      {hint&&<span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.73rem",color:C.faint,marginLeft:"0.4rem"}}>— {hint}</span>}
+    </div>
+  );
+
+  const ListField = ({listKey,label,hint,placeholder,max,minFilled=0,required=false}) => {
+    const filled = data[listKey].filter(x=>x.trim()).length;
+    return (
+      <div>
+        <Label text={label} hint={hint} required={required}/>
+        <div style={{display:"flex",flexDirection:"column",gap:"0.4rem"}}>
+          {data[listKey].map((v,idx)=>(
+            <div key={idx} style={{display:"flex",alignItems:"center",gap:"0.5rem"}}>
+              <input type="text" value={v}
+                onChange={e=>updateItem(listKey,idx,e.target.value)}
+                placeholder={placeholder}
+                style={{...inputBase(),flex:1}}/>
+              {data[listKey].length>1&&(
+                <button onClick={()=>removeItem(listKey,idx)} type="button" style={{
+                  width:"1.5rem",height:"1.5rem",borderRadius:"50%",
+                  background:C.cream,border:`1px solid ${C.creamDk}`,
+                  color:C.faint,cursor:"pointer",fontSize:"0.85rem",
+                  display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,
+                }}>×</button>
+              )}
+            </div>
+          ))}
+        </div>
+        {showVal&&minFilled>0&&filled<minFilled&&(
+          <div style={{fontSize:"0.72rem",color:C.red,marginTop:"0.3rem"}}>Add at least {minFilled} item{minFilled>1?"s":""}</div>
+        )}
+        {data[listKey].length<max&&(
+          <button onClick={()=>addItem(listKey,max)} type="button" style={{
+            marginTop:"0.4rem",padding:"0.3rem 0.7rem",
+            background:C.ivory,border:`1px dashed ${C.creamDk}`,
+            borderRadius:4,cursor:"pointer",
+            fontFamily:"system-ui,sans-serif",fontSize:"0.78rem",color:C.faint,
+          }}>
+            + Add another
+          </button>
+        )}
+      </div>
+    );
+  };
+
+  const filledTypes = data.dataTypes.filter(t=>t.type.trim()).length;
+
+  return (
+    <div>
+      <SectionCard title="Data Types Needed">
+        <div>
+          <Label text="What records does the prototype need?" hint="add up to 5, with volume"/>
+          <div style={{display:"flex",flexDirection:"column",gap:"0.4rem"}}>
+            {data.dataTypes.map((dt,idx)=>(
+              <div key={idx} style={{display:"flex",alignItems:"center",gap:"0.5rem"}}>
+                <div style={{flex:2,display:"grid",gridTemplateColumns:"2fr 1fr",gap:"0.4rem"}}>
+                  <input type="text" value={dt.type}
+                    onChange={e=>updateDataType(idx,"type",e.target.value)}
+                    placeholder="e.g. Invoice records: invoice #, vendor, amount, date"
+                    style={inputBase()}/>
+                  <input type="text" value={dt.volume}
+                    onChange={e=>updateDataType(idx,"volume",e.target.value)}
+                    placeholder="Volume — e.g. 50 records"
+                    style={inputBase()}/>
+                </div>
+                {data.dataTypes.length>1&&(
+                  <button onClick={()=>removeDataType(idx)} type="button" style={{
+                    width:"1.5rem",height:"1.5rem",borderRadius:"50%",
+                    background:C.cream,border:`1px solid ${C.creamDk}`,
+                    color:C.faint,cursor:"pointer",fontSize:"0.85rem",
+                    display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,
+                  }}>×</button>
+                )}
+              </div>
+            ))}
+          </div>
+          {showVal&&filledTypes<1&&(
+            <div style={{fontSize:"0.72rem",color:C.red,marginTop:"0.3rem"}}>Add at least 1 data type</div>
+          )}
+          {data.dataTypes.length<5&&(
+            <button onClick={addDataType} type="button" style={{
+              marginTop:"0.4rem",padding:"0.3rem 0.7rem",
+              background:C.ivory,border:`1px dashed ${C.creamDk}`,
+              borderRadius:4,cursor:"pointer",
+              fontFamily:"system-ui,sans-serif",fontSize:"0.78rem",color:C.faint,
+            }}>
+              + Add another data type
+            </button>
+          )}
+        </div>
+      </SectionCard>
+
+      <SectionCard title="Key Characteristics">
+        <ListField listKey="characteristics" label="Formats, ranges, industry terms" hint="add up to 4"
+          placeholder="e.g. Invoice numbers: INV-YYYY-NNNN format, amounts $500–$75,000" max={4}/>
+      </SectionCard>
+
+      <SectionCard title="Sensitive Fields">
+        <ListField listKey="sensitiveFields" label="What must be fabricated?" hint="add up to 4"
+          placeholder="e.g. Vendor bank accounts — fabricate with realistic IBAN format" max={4}/>
+      </SectionCard>
+
+      <SectionCard title="Business Rules">
+        <ListField listKey="businessRules" label="What constraints must the data follow?" hint="add up to 4" required={true}
+          placeholder="e.g. Duplicate = same vendor + same amount + within 7 days" max={4} minFilled={1}/>
+      </SectionCard>
+
+      <SectionCard title="Demo Plants">
+        <div>
+          <Label text="What specific records need to exist to show the WOW moment?"/>
+          <textarea value={data.demoPlants}
+            onChange={e=>set("demoPlants",e.target.value)}
+            placeholder="e.g. 3 exact duplicates, 2 near-duplicates, 1 false positive (AI should NOT flag)"
+            rows={2}
+            style={{...inputBase(req("demoPlants",20)),resize:"vertical",lineHeight:1.65}}/>
+          {req("demoPlants",20)&&<div style={{fontSize:"0.72rem",color:C.red,marginTop:"0.25rem"}}>Required (minimum 20 characters)</div>}
+        </div>
+      </SectionCard>
+    </div>
+  );
+}
+
+// ── Step 8 form component ─────────────────────────────────────────────────────
+const EXEC_ATTEND_OPTS = ["Confirmed","Likely","Needs confirmation"];
+const ROLE_STATUS_OPTS = ["Required","Optional","Not needed"];
+const REQUEST_OPTS = ["Requested","Not needed"];
+
+function Step8Form({data, onChange, showVal}) {
+  const set = (k,v) => onChange({...data,[k]:v});
+  const req = (k,min=1) => showVal && (data[k]?.trim?.()?.length||0)<min;
+
+  const SectionCard = ({title,children}) => (
+    <div style={{marginBottom:"1.1rem",border:`1px solid ${C.creamDk}`,borderRadius:6,overflow:"hidden"}}>
+      <div style={{padding:"0.5rem 1rem",background:C.cream,borderBottom:`1px solid ${C.creamDk}`,
+        display:"flex",alignItems:"center",gap:"0.5rem"}}>
+        <div style={{width:"2px",height:"1rem",background:C.gold,borderRadius:1}}/>
+        <span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.72rem",fontWeight:700,
+          letterSpacing:"0.16em",textTransform:"uppercase",color:C.faint}}>{title}</span>
+      </div>
+      <div style={{padding:"1rem",background:C.white,display:"flex",flexDirection:"column",gap:"0.75rem"}}>
+        {children}
+      </div>
+    </div>
+  );
+
+  const Label = ({text,required=true,hint}) => (
+    <div style={{marginBottom:"0.3rem"}}>
+      <span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.78rem",fontWeight:600,color:C.muted}}>
+        {text}
+      </span>
+      {required&&<span style={{color:C.gold,marginLeft:"0.2rem"}}>*</span>}
+      {hint&&<span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.73rem",color:C.faint,marginLeft:"0.4rem"}}>— {hint}</span>}
+    </div>
+  );
+
+  const ChoiceRow = ({k,opts,goodVal}) => (
+    <div style={{display:"flex",gap:"0.45rem",marginTop:"0.15rem",flexWrap:"wrap"}}>
+      {opts.map(opt=>{
+        const sel = data[k]===opt;
+        const isGood = opt===goodVal;
+        return (
+          <button key={opt} onClick={()=>set(k,opt)} type="button" style={{
+            padding:"0.4rem 0.7rem",
+            border:`1px solid ${sel?(isGood?C.green:C.gold):C.creamDk}`,
+            borderRadius:4,
+            background:sel?(isGood?C.greenLt:C.goldBg):C.white,
+            color:sel?(isGood?C.green:C.gold):C.muted,
+            fontFamily:"system-ui,sans-serif",fontSize:"0.78rem",fontWeight:sel?600:400,
+            cursor:"pointer",transition:"all 0.15s",
+          }}>{opt}</button>
+        );
+      })}
+    </div>
+  );
+
+  return (
+    <div>
+      <SectionCard title="Customer Team">
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"0.75rem"}}>
+          <div>
+            <Label text="Business Owner" hint="name / title"/>
+            <input type="text" value={data.businessOwner}
+              onChange={e=>set("businessOwner",e.target.value)}
+              placeholder="e.g. Director of Finance Operations"
+              style={inputBase(req("businessOwner"))}/>
+            {req("businessOwner")&&<div style={{fontSize:"0.72rem",color:C.red,marginTop:"0.25rem"}}>Required</div>}
+          </div>
+          <div>
+            <Label text="Subject Matter Expert" hint="usually the persona from Step 2"/>
+            <input type="text" value={data.sme}
+              onChange={e=>set("sme",e.target.value)}
+              placeholder="e.g. Senior AP Analyst"
+              style={inputBase(req("sme"))}/>
+            {req("sme")&&<div style={{fontSize:"0.72rem",color:C.red,marginTop:"0.25rem"}}>Required</div>}
+          </div>
+        </div>
+        <div>
+          <Label text="Executive Sponsor" hint="name / title"/>
+          <input type="text" value={data.execSponsor}
+            onChange={e=>set("execSponsor",e.target.value)}
+            placeholder="e.g. CFO"
+            style={inputBase(req("execSponsor"))}/>
+          {req("execSponsor")&&<div style={{fontSize:"0.72rem",color:C.red,marginTop:"0.25rem"}}>Required</div>}
+        </div>
+        <div>
+          <Label text="Confirmed for Day 2 Shark Tank readout?"/>
+          <ChoiceRow k="execAttending" opts={EXEC_ATTEND_OPTS} goodVal="Confirmed"/>
+          {showVal&&!data.execAttending&&<div style={{fontSize:"0.72rem",color:C.red,marginTop:"0.3rem"}}>Required</div>}
+        </div>
+      </SectionCard>
+
+      <SectionCard title="Oracle Team">
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"0.75rem"}}>
+          <div>
+            <Label text="Delivery Lead"/>
+            <input type="text" value={data.deliveryLead}
+              onChange={e=>set("deliveryLead",e.target.value)}
+              placeholder="e.g. Oracle Account Team Lead"
+              style={inputBase(req("deliveryLead"))}/>
+            {req("deliveryLead")&&<div style={{fontSize:"0.72rem",color:C.red,marginTop:"0.25rem"}}>Required</div>}
+          </div>
+          <div>
+            <Label text="Technical Lead"/>
+            <input type="text" value={data.technicalLead}
+              onChange={e=>set("technicalLead",e.target.value)}
+              placeholder="e.g. Oracle AI Engineer"
+              style={inputBase(req("technicalLead"))}/>
+            {req("technicalLead")&&<div style={{fontSize:"0.72rem",color:C.red,marginTop:"0.25rem"}}>Required</div>}
+          </div>
+        </div>
+        <div>
+          <Label text="UX Designer" required={false}/>
+          <ChoiceRow k="uxDesigner" opts={ROLE_STATUS_OPTS} goodVal="Required"/>
+        </div>
+      </SectionCard>
+
+      <SectionCard title="Extended Team">
+        <div>
+          <Label text="University Ambassador" required={false} hint="CAME Outcomes team"/>
+          <ChoiceRow k="universityAmbassador" opts={REQUEST_OPTS} goodVal="Requested"/>
+        </div>
+        <div>
+          <Label text="Partner" required={false}/>
+          <input type="text" value={data.partner}
+            onChange={e=>set("partner",e.target.value)}
+            placeholder="e.g. Name / firm if applicable"
+            style={inputBase()}/>
+        </div>
+        <div>
+          <Label text="Oracle AI Specialist" required={false}/>
+          <ChoiceRow k="aiSpecialist" opts={REQUEST_OPTS} goodVal="Requested"/>
+        </div>
+      </SectionCard>
+
+      <SectionCard title="Calendar">
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"0.75rem"}}>
+          <div>
+            <Label text="Day 1 (full day)"/>
+            <input type="text" value={data.day1Date}
+              onChange={e=>set("day1Date",e.target.value)}
+              placeholder="e.g. Jan 14, 2026"
+              style={inputBase(req("day1Date"))}/>
+            {req("day1Date")&&<div style={{fontSize:"0.72rem",color:C.red,marginTop:"0.25rem"}}>Required</div>}
+          </div>
+          <div>
+            <Label text="Day 2 (full day + exec readout 2pm)"/>
+            <input type="text" value={data.day2Date}
+              onChange={e=>set("day2Date",e.target.value)}
+              placeholder="e.g. Jan 15, 2026"
+              style={inputBase(req("day2Date"))}/>
+            {req("day2Date")&&<div style={{fontSize:"0.72rem",color:C.red,marginTop:"0.25rem"}}>Required</div>}
+          </div>
+        </div>
+        <div>
+          <Label text="Exec sponsor Day 2 readout" required={false}/>
+          <ChoiceRow k="calendarConfirmed" opts={EXEC_ATTEND_OPTS} goodVal="Confirmed"/>
+        </div>
+      </SectionCard>
+    </div>
+  );
+}
+
 // ── Feedback panel ────────────────────────────────────────────────────────────
 function FeedbackPanel({fb}) {
   if(!fb) return null;
@@ -1143,6 +2209,41 @@ export default function IdeationJourney() {
     problemConnection:"", sprintParticipation:"", sprintRole:"",
   });
 
+  // Step 3 structured form state
+  const [step3, setStep3] = useState({
+    workflowSteps:[{action:"",system:""}], painPoints:[""],
+    aiIntervention:"", toBeState:"",
+  });
+
+  // Step 4 structured form state
+  const [step4, setStep4] = useState({
+    scenarios:[{given:"",when:"",then:"",wow:""}],
+  });
+
+  // Step 5 structured form state
+  const [step5, setStep5] = useState({
+    inScope:[""], outOfScope:[""], fidelityNote:"",
+  });
+
+  // Step 6 structured form state
+  const [step6, setStep6] = useState({
+    businessOutcomes:[""], technicalFeasibility:[""], executiveConfidence:[""],
+  });
+
+  // Step 7 structured form state
+  const [step7, setStep7] = useState({
+    dataTypes:[{type:"",volume:""}], characteristics:[""],
+    sensitiveFields:[""], businessRules:[""], demoPlants:"",
+  });
+
+  // Step 8 structured form state
+  const [step8, setStep8] = useState({
+    businessOwner:"", sme:"", execSponsor:"", execAttending:"",
+    deliveryLead:"", technicalLead:"", uxDesigner:"",
+    universityAmbassador:"", partner:"", aiSpecialist:"",
+    day1Date:"", day2Date:"", calendarConfirmed:"",
+  });
+
   const mainRef = useRef(null);
 
   useEffect(()=>{
@@ -1181,33 +2282,103 @@ export default function IdeationJourney() {
     step2.sprintParticipation
   );
 
-  const isFormStep    = currentStep===0 || currentStep===1;
-  const formComplete  = currentStep===0 ? step1Complete : step2Complete;
-  const canReview     = !isReviewing && (isFormStep ? formComplete : content.trim().length>=step.minLength);
+  // Step 3 validation
+  const step3Complete = Boolean(
+    step3.workflowSteps.filter(s=>s.action.trim()).length >= 2 &&
+    step3.painPoints.filter(p=>p.trim()).length >= 1 &&
+    step3.aiIntervention.trim().length >= 20 &&
+    step3.toBeState.trim().length >= 20
+  );
+
+  // Step 4 validation
+  const step4Complete = Boolean(
+    step4.scenarios[0] &&
+    step4.scenarios[0].given.trim().length >= 15 &&
+    step4.scenarios[0].when.trim().length >= 10 &&
+    step4.scenarios[0].then.trim().length >= 15 &&
+    step4.scenarios[0].wow.trim().length >= 20
+  );
+
+  // Step 5 validation
+  const step5Complete = Boolean(
+    step5.inScope.filter(x=>x.trim()).length >= 2 &&
+    step5.outOfScope.filter(x=>x.trim()).length >= 2
+  );
+
+  // Step 6 validation
+  const step6Complete = Boolean(
+    step6.businessOutcomes.filter(x=>x.trim()).length >= 1 &&
+    step6.technicalFeasibility.filter(x=>x.trim()).length >= 1 &&
+    step6.executiveConfidence.filter(x=>x.trim()).length >= 1
+  );
+
+  // Step 7 validation
+  const step7Complete = Boolean(
+    step7.dataTypes.filter(d=>d.type.trim()).length >= 1 &&
+    step7.businessRules.filter(x=>x.trim()).length >= 1 &&
+    step7.demoPlants.trim().length >= 20
+  );
+
+  // Step 8 validation
+  const step8Complete = Boolean(
+    step8.businessOwner.trim() && step8.sme.trim() &&
+    step8.execSponsor.trim() && step8.execAttending &&
+    step8.deliveryLead.trim() && step8.technicalLead.trim() &&
+    step8.day1Date.trim() && step8.day2Date.trim()
+  );
+
+  const completeness  = [step1Complete,step2Complete,step3Complete,step4Complete,step5Complete,step6Complete,step7Complete,step8Complete];
+  const isFormStep    = true;
+  const formComplete  = completeness[currentStep];
+  const canReview     = !isReviewing && formComplete;
   const isDone        = status==="approved"||status==="overridden";
   const allDone       = stepStatus.every(s=>s==="approved"||s==="overridden");
 
+  const stepCtx = {
+    companyName:step1.companyName, useCaseTitle:step1.useCaseTitle,
+    problemStatement:step1.problemStatement, persona:step2.jobTitle,
+  };
+
+  const buildPromptForStep = idx => {
+    switch(idx){
+      case 0: return buildStep1Prompt(step1);
+      case 1: return buildStep2Prompt(step2, step1);
+      case 2: return buildStep3Prompt(step3, stepCtx);
+      case 3: return buildStep4Prompt(step4, stepCtx);
+      case 4: return buildStep5Prompt(step5, stepCtx);
+      case 5: return buildStep6Prompt(step6, stepCtx);
+      case 6: return buildStep7Prompt(step7, stepCtx);
+      case 7: return buildStep8Prompt(step8, stepCtx);
+      default: return "";
+    }
+  };
+
+  const assembleStepAt = idx => {
+    switch(idx){
+      case 0: return assembleStep1(step1);
+      case 1: return assembleStep2(step2);
+      case 2: return assembleStep3(step3);
+      case 3: return assembleStep4(step4);
+      case 4: return assembleStep5(step5);
+      case 5: return assembleStep6(step6);
+      case 6: return assembleStep7(step7);
+      case 7: return assembleStep8(step8);
+      default: return "";
+    }
+  };
+
   const handleReview = async () => {
-    if(isFormStep && !formComplete){ setShowVal(true); return; }
+    if(!formComplete){ setShowVal(true); return; }
     if(!canReview) return;
     setShowVal(false);
     setIsReviewing(true);
     const s=[...stepStatus]; s[currentStep]="reviewing"; setStepStatus(s);
 
-    const prompt = currentStep===0
-      ? buildStep1Prompt(step1)
-      : currentStep===1
-        ? buildStep2Prompt(step2, step1)
-        : step.aiPrompt.replace("{INPUT}", content);
-
+    const prompt = buildPromptForStep(currentStep);
     const result = await reviewWithAI(prompt);
 
     // Store assembled readable string in stepContent for Sprint Brief
-    if(currentStep===0){
-      const c=[...stepContent]; c[0]=assembleStep1(step1); setStepContent(c);
-    } else if(currentStep===1){
-      const c=[...stepContent]; c[1]=assembleStep2(step2); setStepContent(c);
-    }
+    const c=[...stepContent]; c[currentStep]=assembleStepAt(currentStep); setStepContent(c);
 
     const s2=[...stepStatus]; s2[currentStep]=result.approved?"approved":"needs_work"; setStepStatus(s2);
     const fb=[...stepFeedback]; fb[currentStep]=result; setStepFeedback(fb);
@@ -1222,11 +2393,7 @@ export default function IdeationJourney() {
   const handleOverride = () => {
     const s=[...stepStatus]; s[currentStep]="overridden";
     setStepStatus(s);
-    if(currentStep===0){
-      const c=[...stepContent]; c[0]=assembleStep1(step1)||"(Admin override)"; setStepContent(c);
-    } else if(currentStep===1){
-      const c=[...stepContent]; c[1]=assembleStep2(step2)||"(Admin override)"; setStepContent(c);
-    }
+    const c=[...stepContent]; c[currentStep]=assembleStepAt(currentStep)||"(Admin override)"; setStepContent(c);
     const fb=[...stepFeedback];
     fb[currentStep]={approved:true,quality:"override",summary:"Marked complete by admin override.",issues:[],suggestions:[]};
     setStepFeedback(fb);
@@ -1368,53 +2535,25 @@ export default function IdeationJourney() {
             </div>
           )}
 
-          {/* Step 1 & 2: structured forms | Steps 3-8: help panel + textarea */}
-          {currentStep===0 ? (
-            <>
-              <div style={{border:`1px solid ${C.creamDk}`,borderRadius:6,padding:"0.9rem 1.1rem",
-                background:C.ivory,marginBottom:"1.1rem",borderLeft:`3px solid ${C.gold}`}}>
-                <div style={{fontFamily:"Georgia,serif",fontSize:"0.87rem",fontStyle:"italic",
-                  color:C.gold,lineHeight:1.55,marginBottom:"0.5rem"}}>
-                  "{step.principle}"
-                </div>
-                <p style={{fontFamily:"system-ui,sans-serif",fontSize:"0.83rem",color:C.muted,lineHeight:1.55,margin:0}}>
-                  {step.description}
-                </p>
-              </div>
-              <Step1Form data={step1} onChange={setStep1} showVal={showVal}/>
-            </>
-          ) : currentStep===1 ? (
-            <>
-              <div style={{border:`1px solid ${C.creamDk}`,borderRadius:6,padding:"0.9rem 1.1rem",
-                background:C.ivory,marginBottom:"1.1rem",borderLeft:`3px solid ${C.gold}`}}>
-                <div style={{fontFamily:"Georgia,serif",fontSize:"0.87rem",fontStyle:"italic",
-                  color:C.gold,lineHeight:1.55,marginBottom:"0.5rem"}}>
-                  "{step.principle}"
-                </div>
-                <p style={{fontFamily:"system-ui,sans-serif",fontSize:"0.83rem",color:C.muted,lineHeight:1.55,margin:0}}>
-                  {step.description}
-                </p>
-              </div>
-              <Step2Form data={step2} onChange={setStep2} showVal={showVal}/>
-            </>
-          ) : (
-            <>
-              <HelpPanel step={step} onUseTemplate={useTemplate}/>
-              <div style={{marginBottom:"0.8rem"}}>
-                <textarea value={content} onChange={e=>updateContent(e.target.value)}
-                  placeholder={step.placeholder} rows={11}
-                  style={{width:"100%",boxSizing:"border-box",padding:"1rem 1.1rem",
-                    fontSize:"0.91rem",lineHeight:1.72,color:C.ink,background:C.white,
-                    border:`1px solid ${C.creamDk}`,borderRadius:5,resize:"vertical",
-                    transition:"border-color 0.15s",fontFamily:"system-ui,sans-serif"}}/>
-                <div style={{display:"flex",justifyContent:"space-between",
-                  fontFamily:"system-ui,sans-serif",fontSize:"0.71rem",color:C.faint,marginTop:"0.35rem"}}>
-                  <span>{content.trim().length<step.minLength&&!isDone?`Minimum ${step.minLength} characters to review`:""}</span>
-                  <span>{content.trim().length} / {step.minLength} min</span>
-                </div>
-              </div>
-            </>
-          )}
+          {/* All 8 steps: principle/description box + structured form */}
+          <div style={{border:`1px solid ${C.creamDk}`,borderRadius:6,padding:"0.9rem 1.1rem",
+            background:C.ivory,marginBottom:"1.1rem",borderLeft:`3px solid ${C.gold}`}}>
+            <div style={{fontFamily:"Georgia,serif",fontSize:"0.87rem",fontStyle:"italic",
+              color:C.gold,lineHeight:1.55,marginBottom:"0.5rem"}}>
+              "{step.principle}"
+            </div>
+            <p style={{fontFamily:"system-ui,sans-serif",fontSize:"0.83rem",color:C.muted,lineHeight:1.55,margin:0}}>
+              {step.description}
+            </p>
+          </div>
+          {currentStep===0 && <Step1Form data={step1} onChange={setStep1} showVal={showVal}/>}
+          {currentStep===1 && <Step2Form data={step2} onChange={setStep2} showVal={showVal}/>}
+          {currentStep===2 && <Step3Form data={step3} onChange={setStep3} showVal={showVal}/>}
+          {currentStep===3 && <Step4Form data={step4} onChange={setStep4} showVal={showVal}/>}
+          {currentStep===4 && <Step5Form data={step5} onChange={setStep5} showVal={showVal}/>}
+          {currentStep===5 && <Step6Form data={step6} onChange={setStep6} showVal={showVal}/>}
+          {currentStep===6 && <Step7Form data={step7} onChange={setStep7} showVal={showVal}/>}
+          {currentStep===7 && <Step8Form data={step8} onChange={setStep8} showVal={showVal}/>}
 
           {/* Action buttons */}
           <div style={{display:"flex",gap:"0.7rem",alignItems:"center",flexWrap:"wrap",marginBottom:"1.4rem"}}>
