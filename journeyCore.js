@@ -2,6 +2,8 @@
 // Used by BOTH the browser app and api/review.js, so what customers read is
 // exactly what the reviewer checks. Change a criterion here and both change.
 
+import { HELP, STORIES } from "./helpContent.js";
+
 export const STEPS = [
   { id:1, 
     name:"Problem Definition",
@@ -53,7 +55,7 @@ const A = (id, text) => ({ id, required: false, text });
 export const CRITERIA = [
   [ // 1 Problem Definition
     R("specific", "The problem statement names a specific process and what goes wrong in it, not a general goal like 'improve operations'"),
-    R("single", "It describes one problem, not two or three joined together"),
+    R("single", "It focuses on one process. Several effects of that process, such as being slow and causing errors, still count as one problem"),
     R("ai_fit", "It needs AI to read, judge, generate or spot patterns. A simple rule or a standard report would not solve it"),
     R("buildable", "A meaningful prototype could be built in 24–48 hours"),
     R("impact", "It is clear what the problem costs the business (time, money, errors, risk or experience)"),
@@ -75,7 +77,7 @@ export const CRITERIA = [
   ],
   [ // 4 Demo Scenarios
     R("given", "GIVEN sets a specific, realistic starting situation"),
-    R("when", "WHEN is one action or event that an audience could see happen"),
+    R("when", "WHEN is one action or event that an audience could see happen, such as opening a screen"),
     R("then", "THEN says exactly what the AI produces, not just that it 'processes' or 'analyzes'"),
     R("wow", "WOW is a concrete moment whose value a non-technical executive would see at once"),
     R("buildable", "The scenario could be built as a prototype in 24–48 hours"),
@@ -90,7 +92,7 @@ export const CRITERIA = [
   [ // 6 Success Criteria
     R("business", "At least one business outcome has a number, even a rough estimate"),
     R("technical", "The technical criteria are things you could test and mark pass or fail"),
-    R("executive", "The executive criteria say what the executive needs to see or hear to vote yes"),
+    R("executive", "The executive criteria name something specific the executive will see or hear in the demo"),
     R("observable", "Nothing depends on opinion, such as 'works well' or 'looks good'"),
     R("linked", "The criteria measure the problem described in Step 1"),
   ],
@@ -326,6 +328,12 @@ export function setAt(obj, path, val) {
   return copy;
 }
 
+// The "?" examples customers see are also the reviewer's passing standard, so an
+// answer as good as the example gets approved.
+const passingExamples = idx => STORIES.map(s =>
+  `Example project (${s.label}):\n${Object.entries(HELP).filter(([k]) => k.startsWith(`${idx + 1}.`))
+    .map(([, h]) => h.examples[s.id]).join("\n\n")}`).join("\n\n---\n\n");
+
 export function buildReviewPrompt(idx, forms) {
   const earlier = STEPS.slice(0, idx).map((s, i) =>
     `Step ${s.id} (${s.name}):\n${listFields(forms[i]).filter(l => !l.endsWith(": (blank)")).join("\n") || "(not filled in yet)"}`).join("\n\n");
@@ -346,7 +354,16 @@ ${listFields(forms[idx]).join("\n")}
 Judge every criterion below separately:
 ${CRITERIA[idx].map(c => `- ${c.id}${c.required ? "" : " (advice only)"}: ${c.text}`).join("\n")}
 
+These examples set the standard. Each one was approved, with every required criterion "met":
+
+<approved_examples>
+${passingExamples(idx)}
+</approved_examples>
+
 How to judge:
+- Compare the submission with the approved examples. If it is about as specific as they are, the criterion is "met". Never ask for more detail than the examples contain.
+- The examples are other projects. Never copy their facts or numbers into your feedback.
+- If you would only suggest sharper wording, the criterion is "met". Mention the idea in "summary" instead.
 - "met" means good enough for a team to start building from. Do not hold back "met" for polish, grammar or length.
 - "partial" means the idea is there but a developer or executive would have to guess at something important.
 - "missing" means it is absent or too vague to use.
@@ -361,9 +378,11 @@ For a criterion that is "met", set "why" to a few words on what works and "fix" 
 Also offer up to 2 "rewrites": replacement wording for the fields that most need it, ready to paste in.
 - "path" is the text in square brackets at the start of the field, for example problemStatement.
 - Never invent facts. Where a number, name or system is needed and the customer has not given it, put a prompt in square brackets, for example [hours per week].
-- Use an empty list if every required criterion is met.
+- Only rewrite fields behind a required criterion that is not "met". Use an empty list if there are none.
+- Give the field's text only, without repeating its label, such as "WHEN:".
+- Keep the customer's facts exactly as they gave them. The Sprint uses made-up data, so never suggest testing on real records.
 
-Write in plain, friendly language to a business reader. Address them as "you". No jargon.
+Write in plain, friendly language to a business reader. Address them as "you". No jargon. Use American spelling.
 
 Respond ONLY with valid JSON, no markdown:
 {"summary":"one or two sentences: what is strong, and the most important thing to do next","criteria":[{"id":"","status":"met|partial|missing","why":"","fix":""}],"rewrites":[{"path":"","text":""}]}`;
