@@ -1,11 +1,13 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useId, useContext, createContext } from "react";
+import { STEPS, CRITERIA, emptyForms, isStepComplete, assembleStep, getAt, setAt } from "./journeyCore.js";
+import { HELP, STORIES, storyForArea } from "./helpContent.js";
 
 const C = {
   darkest:"#0E1720", dark:"#1A2626", darkMid:"#2C3E3D",
   slate3:"#A5B0BF", ivory:"#F7F4EE", cream:"#EDE6D8", creamDk:"#D6CCB8",
   ink:"#1C1C1C", muted:"#5A5248", faint:"#8B7E6A",
   red:"#C74634", redLt:"#FDEAE6", gold:"#B8935A", goldLt:"#D4B683", goldBg:"#F5EDDC",
-  green:"#2E6B4A", greenLt:"#D6EEE1", white:"#FFFFFF",
+  goldDk:"#7D5F33", green:"#2E6B4A", greenLt:"#D6EEE1", white:"#FFFFFF",
 };
 const ADMIN_PIN = "SPRINT";
 
@@ -25,719 +27,35 @@ const IMPACT_OPTS = [
   "Revenue growth","Compliance","Customer experience","Employee experience","Decision quality",
 ];
 
-// ── Step definitions (steps 2-8 unchanged) ──────────────────────────────────
-const STEPS = [
-  {
-    id:1, name:"Problem Definition",
-    subtitle:"Tightly scoped — one sentence — no ambiguity",
-    hasForm: true,
-    principle:"The quality of your Sprint output is determined almost entirely by the quality of what happens before the Sprint begins.",
-    description:"Fill in each section below. The more specific you are about the problem, the better your Sprint outcome will be. Pay special attention to the Problem Statement — this is the hardest part and usually needs two or three iterations.",
-    criteria:[
-      "Company name and a clear use case title are provided",
-      "Business area is identified",
-      "Problem statement is specific — names a process, role, or outcome (not 'improve operations')",
-      "The affected role and frequency are clear",
-      "At least one measurable business impact type is selected",
-    ],
-    tips:[
-      "If your problem statement has the word 'and' — it's two problems. Pick one.",
-      "If a developer asks 'how would AI help with that?' and you can't answer — it's too vague.",
-      "The use case title becomes the name of this Sprint effort. Make it descriptive.",
-      "Impact type is not the solution — it's what the business gains if the problem is solved.",
-    ],
-    videoTitle:"Defining AI Use Cases: From Vague to Valuable",
-    videoSearch:"oracle AI use case definition problem statement sprint",
-  },
-  {
-    id:2, name:"Target Persona",
-    subtitle:"One person · One role · The SME IS the persona",
-    minLength:100,
-    principle:"The SME who attends the Sprint IS the persona. Build for the person in the room, not an abstraction.",
-    description:"Define a single, specific user. Not a department, not a job family — one representative individual with a role, responsibilities, and daily pain that connects directly to your problem statement.",
-    criteria:[
-      "One specific role and title (not 'finance team' or 'managers')",
-      "Describes their daily workflow — what they actually do, step by step",
-      "Connects their pain directly to the problem from Step 1",
-      "Technical proficiency level noted (non-technical, power user, developer)",
-      "Is someone who will actually use the prototype — not just benefit from it",
-    ],
-    template:"[Job Title] on the [Team Name] team.\n\nThey spend most of their day [primary responsibility]. A significant portion of their time goes to [specific painful task], which currently requires [manual steps or tools]. This creates [specific problem or delay].\n\nTechnical proficiency: [Non-technical / Comfortable with standard tools / Power user]\n\nConnection to the problem: [How this persona directly experiences the issue from Step 1]",
-    goodExample:"Senior Accounts Payable Analyst on the Finance Operations team.\n\nThey spend most of their day reviewing invoices submitted through the ERP system. A significant portion — roughly 2-3 hours daily — goes to manually cross-referencing invoice numbers, vendor names, and amounts to spot potential duplicates before sending to the approval queue.\n\nTechnical proficiency: Comfortable with Excel and SAP, but not a developer.\n\nConnection to the problem: They are the person who currently catches duplicates manually and would be the primary user of an AI that flags them automatically.",
-    badExample:"Finance team members who deal with invoices and approvals.",
-    tips:[
-      "Picture a specific person you've met at this customer. Write for them.",
-      "The persona should be someone who would sit in the Sprint room.",
-      "Avoid describing the executive sponsor as the persona — they sponsor, they don't use.",
-      "If your prototype wouldn't change a single thing about this person's day, you have the wrong persona.",
-    ],
-    videoTitle:"User Research for AI: How to Define Your Target Persona",
-    videoSearch:"oracle design thinking user persona AI sprint",
-    placeholder:"Describe your target persona.\n\nInclude:\n• Their exact job title and team\n• What their typical workday looks like — specific tasks, not general responsibilities\n• The specific pain they experience related to your problem statement\n• Their level of technical comfort\n• Why they would be the primary user of the prototype",
-    aiPrompt:`You are a senior facilitator for the Oracle AI Innovation Sprint Ideation Journey.
-
-Evaluate this TARGET PERSONA definition. Approve it only if ALL of the following are true:
-1. A SPECIFIC job title and role is named — not a team, department, or vague group
-2. Their daily workflow is described with enough specificity for a developer to design for
-3. There is a clear connection between their daily pain and the problem from Step 1
-4. Technical proficiency is noted or implied
-5. They are someone who would actually USE the prototype
-
-Target Persona submitted:
-{INPUT}
-
-Respond ONLY with valid JSON, no markdown:
-{"approved":false,"quality":"needs_work","summary":"","issues":[],"suggestions":[]}`
-  },
-  {
-    id:3, name:"User Journey Map",
-    subtitle:"AS-IS first · Pain points visible · AI intervention marked",
-    minLength:120,
-    principle:"Map the AS-IS world honestly before designing the TO-BE. You cannot shortcut a process you don't fully understand.",
-    description:"Walk through the persona's current workflow step by step. Document what they do, where it slows down, and where AI could change the outcome.",
-    criteria:[
-      "Documents the AS-IS workflow — actual steps today, not the ideal future",
-      "Identifies 2–3 specific pain points with context",
-      "Notes what data or systems are touched at each step",
-      "Marks where in the workflow AI intervention would make the biggest difference",
-      "Includes a brief description of the TO-BE state",
-    ],
-    template:"AS-IS WORKFLOW (Current state):\nStep 1: [Persona does X] — Tool/system: [system]\nStep 2: [Persona does Y] — Pain point: [what goes wrong or takes too long]\nStep 3: [Persona does Z] — Data involved: [type of data]\n...\n\nKEY PAIN POINTS:\n• [Pain 1]: [What happens, how often, what it costs]\n• [Pain 2]: [What happens, how often, what it costs]\n\nWHERE AI INTERVENES: [Between Step X and Step Y — the AI would do Z automatically]\n\nTO-BE STATE: With AI, [describe the improved workflow in 2-3 sentences]",
-    goodExample:"AS-IS:\nStep 1: AP Analyst receives invoice via email or ERP portal — system: SAP\nStep 2: Analyst manually checks invoice number, vendor, and amount against last 90 days of payment history — Pain: requires Excel VLOOKUP export, 10–15 min per invoice\nStep 3: If suspicious, escalates to AP Manager — Data: invoice PDF, payment history CSV\nStep 4: Manager reviews — averages 24-hour delay per escalation\n\nPAIN POINTS:\n• Duplicate detection is fully manual: 40–50 invoices per day, catches ~5% duplicates\n• High-confidence duplicates still require human escalation\n\nWHERE AI INTERVENES: Between Step 1 and Step 2 — AI scans invoices against payment history and flags likely duplicates with a confidence score before analyst opens them\n\nTO-BE: Analyst opens queue with invoices ranked by AI duplicate risk. High-confidence duplicates held for one-click confirmation rather than manual lookup. Review time: under 60 seconds for flagged items.",
-    badExample:"Currently the team looks at invoices and checks if they're duplicates. It's slow and they miss some. With AI it would be faster.",
-    tips:[
-      "Walk through actual steps — don't summarize. 'Review invoice' is not a step.",
-      "Pain points must be specific: '45 minutes' beats 'a long time'.",
-      "Mark exactly where the AI enters the workflow.",
-      "The TO-BE state should be narrated from the persona's perspective.",
-    ],
-    videoTitle:"Process Mapping for AI: From AS-IS to TO-BE",
-    videoSearch:"oracle process mapping AI automation workflow design sprint",
-    placeholder:"Map the current (AS-IS) workflow step by step.\n\nFor each step note:\n• What the persona does\n• What tool or system they use\n• Where the pain or friction occurs\n\nThen describe:\n• The 2–3 most painful moments in the journey\n• Where AI would intervene to change the outcome\n• What the TO-BE state looks like in practice",
-    aiPrompt:`You are a senior facilitator for the Oracle AI Innovation Sprint Ideation Journey.
-
-Evaluate this USER JOURNEY MAP. Approve only if ALL are true:
-1. Describes CURRENT STATE workflow in specific steps — not the desired future state
-2. At least 2 specific PAIN POINTS are identified with enough context to act on
-3. Data or systems the persona touches are mentioned
-4. A clear AI INTERVENTION POINT is identified
-5. Brief TO-BE state description is included
-
-User Journey Map submitted:
-{INPUT}
-
-Respond ONLY with valid JSON, no markdown:
-{"approved":false,"quality":"needs_work","summary":"","issues":[],"suggestions":[]}`
-  },
-  {
-    id:4, name:"Demo Scenarios",
-    subtitle:"GIVEN · WHEN · THEN · WOW — write the story before you build it",
-    minLength:100,
-    principle:"If you cannot write the scenario before the Sprint, you cannot build it during the Sprint.",
-    description:"Write the story of what the prototype will demonstrate. The WOW moment is the one that makes an executive sit up and vote yes — identify it before a single line of code is written.",
-    criteria:[
-      "All four elements present: GIVEN, WHEN, THEN, WOW",
-      "GIVEN establishes realistic starting context",
-      "WHEN describes a specific, observable trigger or action",
-      "THEN describes what the AI specifically produces — not just 'AI processes it'",
-      "WOW is the moment that makes an executive decide this is worth pursuing",
-    ],
-    template:"GIVEN: [The starting context — who, where, what situation they're in]\nWHEN: [The specific trigger or action that activates the AI]\nTHEN: [What the AI produces, surfaces, or does — be specific about the output]\nWOW: [The moment that demonstrates clear AI value to a non-technical executive — narrate it as a scene]\n\n(Add S2, S3 for additional scenarios if needed)",
-    goodExample:"GIVEN: The AP Analyst has 47 invoices in her morning queue, including 3 from vendors she's flagged as suspicious before.\n\nWHEN: She opens the AI-assisted invoice review dashboard.\n\nTHEN: The AI has already ranked all 47 invoices by duplicate risk score. The top 3 are highlighted in red with a one-line explanation: 'Invoice #INV-2024-8821 matches Invoice #INV-2024-7203 (same vendor, same amount, submitted 3 days apart). Confidence: 94%.'\n\nWOW: The CFO watching the demo leans forward when the AI explains WHY it flagged an invoice — in plain English, with the evidence — before the analyst has touched anything. The analyst clicks 'Hold for review' in one click. The CFO says: 'How long would that have taken manually?' The analyst says: 'About 12 minutes per invoice.' The room goes quiet.",
-    badExample:"GIVEN: User is in the system. WHEN: They press a button. THEN: AI processes the invoice. WOW: It works automatically.",
-    tips:[
-      "Write the WOW moment as if you're describing a scene in a movie. Who is watching? What do they say?",
-      "The WOW is NOT 'it's fast.' The WOW is the specific unexpected capability AI brings.",
-      "Write 2–3 scenarios if you have multiple use cases.",
-      "If your THEN says 'AI analyzes it' — rewrite it. What specifically does it output?",
-    ],
-    videoTitle:"Writing Great Demo Scenarios: The GIVEN/WHEN/THEN/WOW Method",
-    videoSearch:"oracle AI demo scenario writing sprint showcase",
-    placeholder:"Write your scenario arc:\n\nGIVEN: [Starting context — who, where, what situation]\nWHEN: [The specific trigger]\nTHEN: [What the AI specifically produces or does]\nWOW: [The moment that makes an executive vote yes — narrate it]\n\nIf you have multiple use cases, write a scenario for each.",
-    aiPrompt:`You are a senior facilitator for the Oracle AI Innovation Sprint Ideation Journey.
-
-Evaluate these DEMO SCENARIOS. Approve only if ALL are true:
-1. All four elements present: GIVEN, WHEN, THEN, WOW
-2. GIVEN establishes specific realistic context
-3. WHEN is a specific observable trigger
-4. THEN describes a specific AI output — not just "AI processes it"
-5. WOW describes a concrete moment of executive-visible value
-6. Achievable as a prototype in 24–48 hours
-
-Demo Scenarios submitted:
-{INPUT}
-
-Respond ONLY with valid JSON, no markdown:
-{"approved":false,"quality":"needs_work","summary":"","issues":[],"suggestions":[]}`
-  },
-  {
-    id:5, name:"Prototype Scope",
-    subtitle:"IN SCOPE · OUT OF SCOPE · Technology is open",
-    minLength:100,
-    principle:"Scope creep kills Sprints. Define what you will NOT build as carefully as what you will build.",
-    description:"List exactly what the prototype will demonstrate and what it won't. Technology choice stays open — Oracle alignment happens at the Code Innovate handoff.",
-    criteria:[
-      "IN SCOPE: specific features listed (not capabilities or goals)",
-      "OUT OF SCOPE: specific things explicitly excluded",
-      "Realistic for 24–48 hours of build time",
-      "No Oracle product specified — technology is open during the Sprint",
-      "Directly tied to the THEN/WOW from Step 4",
-    ],
-    template:"IN SCOPE (what will be demonstrated):\n• [Specific feature 1 — what the user sees/does]\n• [Specific feature 2 — what the AI produces]\n• [Specific feature 3 — the WOW output]\n\nOUT OF SCOPE (what will NOT be in the Sprint prototype):\n• [Specific capability excluded]\n• [Integration or system excluded]\n• [Edge case excluded]\n\nFIDELITY NOTE: The prototype will use [synthetic/representative] data. [UI polish level, authentication, etc.]",
-    goodExample:"IN SCOPE:\n• Invoice queue UI ranking invoices by AI duplicate risk score\n• AI explanation panel: plain-English reason for each flag with confidence %\n• One-click 'Hold for review' and 'Clear' actions\n• Demo mode with 15 pre-loaded synthetic invoices including 3 obvious duplicates and 2 edge cases\n\nOUT OF SCOPE:\n• Real SAP integration (simulated data source)\n• Authentication / login flows\n• Invoice payment processing or approval workflows\n• Mobile UI\n• Non-invoice documents\n\nFIDELITY NOTE: Functional but not production-polished. Synthetic data. AI uses a prompt-based classifier for the demo — production implementation is Code Innovate's decision.",
-    badExample:"We will build an AI invoice system. It should handle duplicates and maybe other things. We'll see what's realistic on Day 1.",
-    tips:[
-      "If you can't describe IN SCOPE in 5 bullets or fewer — scope it down.",
-      "OUT OF SCOPE is not things you'd 'like to do someday' — it's things to pre-commit to declining.",
-      "Technology is deliberately left open. Specifying Oracle products here is premature.",
-      "The prototype needs to demonstrate the WOW moment, not a complete product.",
-    ],
-    videoTitle:"Scoping AI Prototypes: What to Build in 48 Hours",
-    videoSearch:"oracle AI prototype scope sprint hackathon 48 hours agile",
-    placeholder:"IN SCOPE — list specific features that WILL be built:\n\nOUT OF SCOPE — list specific things that will NOT be built:\n\nFIDELITY NOTE — any notes on what 'done' looks like for this prototype:",
-    aiPrompt:`You are a senior facilitator for the Oracle AI Innovation Sprint Ideation Journey.
-
-Evaluate this PROTOTYPE SCOPE. Approve only if ALL are true:
-1. IN SCOPE lists SPECIFIC features — not vague capabilities
-2. OUT OF SCOPE explicitly names excluded things
-3. Realistic for 24–48 hour build
-4. No specific Oracle products mandated
-5. Scope maps to the THEN/WOW from Demo Scenarios
-
-Prototype Scope submitted:
-{INPUT}
-
-Respond ONLY with valid JSON, no markdown:
-{"approved":false,"quality":"needs_work","summary":"","issues":[],"suggestions":[]}`
-  },
-  {
-    id:6, name:"Success Criteria",
-    subtitle:"Business outcome · Technical proof · Executive confidence",
-    minLength:80,
-    principle:"If you cannot define success before the Sprint, the room will not be able to vote after it.",
-    description:"Define exactly what needs to be true at the end of Day 2. Success has three dimensions: business outcome, technical feasibility, and executive confidence.",
-    criteria:[
-      "Business Outcome: a measurable change in time, cost, quality, or risk",
-      "Technical Feasibility: what must work in the prototype for the demo to hold up",
-      "Executive Confidence: what the exec audience would need to see to vote yes",
-      "Criteria are specific and observable — not 'works well' or 'looks good'",
-      "Connected to the original problem statement from Step 1",
-    ],
-    template:"BUSINESS OUTCOME:\nIf the prototype demonstrates this use case at scale, we would expect:\n• [Metric]: from [current baseline] to [target state]\n• [Time saved]: [specific estimate]\n\nTECHNICAL FEASIBILITY:\nThe prototype is successful if:\n• [AI does X accurately enough to be credible — specific threshold]\n• [The demo flows without errors through the WOW moment]\n\nEXECUTIVE CONFIDENCE:\nThe exec audience would vote yes if:\n• [They see X]\n• [They hear Y from the presenter]\n• [The demo shows Z without requiring explanation]",
-    goodExample:"BUSINESS OUTCOME:\n• Reduce manual invoice review time: from 45 min/day to under 5 min/day\n• Decrease duplicate payment incidents: 90% reduction target\n• Save AP team ~180 hours/year in manual cross-referencing\n\nTECHNICAL FEASIBILITY:\n• AI correctly flags at least 4 of 5 planted duplicate invoices\n• Confidence scores shown (not just binary flags)\n• Plain-English explanation matches actual matched fields\n• No crashes during WOW demo sequence\n\nEXECUTIVE CONFIDENCE:\n• CFO sees AI explain WHY it flagged an invoice before analyst touches it\n• Analyst demonstrates one-click handling\n• CFO can picture this running in their actual invoice queue",
-    badExample:"The prototype should work correctly and the executives should like it.",
-    tips:[
-      "Business outcomes must have numbers — even rough ones. 'Faster' is not a criterion.",
-      "Technical feasibility criteria are the QA checklist for the WOW demo.",
-      "Executive confidence criteria help you plan the Shark Tank presentation.",
-      "If success is subjective, it will be argued about in the vote. Make it observable.",
-    ],
-    videoTitle:"Defining Success Metrics for AI Prototypes",
-    videoSearch:"oracle AI business value metrics KPI prototype sprint success",
-    placeholder:"BUSINESS OUTCOME — what measurable improvement does this prototype point toward?\n\nTECHNICAL FEASIBILITY — what must work in the prototype for the demo to be credible?\n\nEXECUTIVE CONFIDENCE — what would the exec audience need to see to vote yes?",
-    aiPrompt:`You are a senior facilitator for the Oracle AI Innovation Sprint Ideation Journey.
-
-Evaluate these SUCCESS CRITERIA. Approve only if ALL are true:
-1. BUSINESS OUTCOME includes at least one measurable metric
-2. TECHNICAL FEASIBILITY defines what must work in the prototype — specific, testable
-3. EXECUTIVE CONFIDENCE describes what an exec needs to see or experience to vote yes
-4. All criteria are observable — not subjective
-5. Criteria connect to the problem statement from Step 1
-
-Success Criteria submitted:
-{INPUT}
-
-Respond ONLY with valid JSON, no markdown:
-{"approved":false,"quality":"needs_work","summary":"","issues":[],"suggestions":[]}`
-  },
-  {
-    id:7, name:"Synthetic Data",
-    subtitle:"Representative · Specific · No production data · Business rules preserved",
-    minLength:80,
-    principle:"Production data does not belong in a Sprint. Synthetic data that is realistic enough to tell the story is exactly what you need.",
-    description:"Define the data the prototype needs to run and be convincing. The goal is to make the WOW moment credible without using real customer data.",
-    criteria:[
-      "Specific data types named (not just 'sample data' or 'test records')",
-      "Volume noted — enough records to be credible in a demo",
-      "Key characteristics described (formats, ranges, industry terms)",
-      "Sensitive fields identified and marked for fabrication",
-      "Business rules the data must follow are documented",
-    ],
-    template:"DATA TYPES NEEDED:\n• [Type 1]: [Description, format, volume]\n• [Type 2]: [Description, format, volume]\n\nKEY CHARACTERISTICS:\n• [Industry-specific term or format requirement]\n• [Date range or time period needed]\n• [Amount ranges or numeric constraints]\n\nSENSITIVE FIELDS (must be fabricated):\n• [Field 1] — [fabrication approach]\n\nBUSINESS RULES:\n• [Rule 1]: [specific constraint]\n\nDEMO PLANTS:\n• [Specific records needed to show the WOW moment]",
-    goodExample:"DATA TYPES:\n• Invoice records: metadata (invoice #, vendor name, vendor ID, amount, date). Volume: 50 records.\n• Payment history: Last 90 days processed. Volume: 200 records.\n• Vendor master: 30 approved vendors.\n\nCHARACTERISTICS:\n• Invoice numbers: INV-YYYY-NNNN format\n• Amounts: $500–$75,000\n• Vendors: realistic B2B names (e.g. 'Meridian Logistics LLC')\n• Dates: within fiscal Q3 2024\n\nSENSITIVE FIELDS:\n• Vendor bank accounts — fabricate with realistic IBAN format\n• Submitter names — fictional names\n\nBUSINESS RULES:\n• Duplicate = same vendor + same amount + within 7 days\n• Near-duplicate = same vendor + amount within 5% + within 14 days\n\nDEMO PLANTS:\n• 3 exact duplicates, 2 near-duplicates, 1 false positive (AI should NOT flag)",
-    badExample:"We need some invoice data to demo the system. The data should be realistic.",
-    tips:[
-      "Specify volume. '50 records' is more useful than 'some records.'",
-      "Demo plants are the most important part — what records need to exist to show the WOW?",
-      "Business rules tell the data generator what constraints to follow.",
-      "Think through what the exec will ask: 'Is this real data?' Your answer: 'No, but it follows the same rules.'",
-    ],
-    videoTitle:"Designing Synthetic Data for AI Demos",
-    videoSearch:"oracle synthetic data generation AI demo realistic data sprint",
-    placeholder:"DATA TYPES NEEDED (with volume):\n\nKEY CHARACTERISTICS (formats, ranges, industry terms):\n\nSENSITIVE FIELDS to fabricate:\n\nBUSINESS RULES the data must follow:\n\nDEMO PLANTS (specific records needed to show the WOW moment):",
-    aiPrompt:`You are a senior facilitator for the Oracle AI Innovation Sprint Ideation Journey.
-
-Evaluate these SYNTHETIC DATA requirements. Approve only if ALL are true:
-1. SPECIFIC data types are named — not just "sample data"
-2. Volume is estimated
-3. Key characteristics are described
-4. Sensitive fields are identified
-5. Business rules or constraints are documented
-6. Demo plants are mentioned or implied
-
-Synthetic Data requirements submitted:
-{INPUT}
-
-Respond ONLY with valid JSON, no markdown:
-{"approved":false,"quality":"needs_work","summary":"","issues":[],"suggestions":[]}`
-  },
-  {
-    id:8, name:"Team Makeup",
-    subtitle:"Right roles · Right room · Right calendar commitment",
-    minLength:80,
-    principle:"The Sprint team is structured around the use case, not the org chart. If the wrong people are in the room, the right prototype cannot be built.",
-    description:"Confirm who needs to be in the Sprint, what role they play, and that key calendar commitments are locked.",
-    criteria:[
-      "Customer required roles confirmed: Business Owner, Subject Matter Expert",
-      "Oracle required roles confirmed: Delivery Lead, Technical Lead",
-      "Exec sponsor calendared for Day 2 Shark Tank readout",
-      "Optional roles noted: UX Designer, University Ambassador, Partner, Oracle AI Specialist",
-      "Availability for full 24–48 hrs confirmed for all required participants",
-    ],
-    template:"CUSTOMER TEAM (Required):\n• Business Owner: [Name/Title] — responsible for use case ownership and Day 2 presentation\n• Subject Matter Expert (SME): [Name/Title] — connection to the AS-IS process\n• Executive Sponsor: [Name/Title] — attending Day 2 Shark Tank? [Yes/No/TBD]\n\nORACLE TEAM (Required):\n• Delivery Lead: [Name/Title]\n• Technical Lead: [Name/Title]\n• UX Designer: [Required/Optional/TBD]\n\nEXTENDED TEAM (Optional):\n• University Ambassador: [Requested/Not needed]\n• Partner: [Name/firm if applicable]\n• Oracle AI Specialist: [Requested/Not needed]\n\nCALENDAR:\n• Day 1 (full day): [Date]\n• Day 2 (full day + exec readout 2pm): [Date]\n• Exec sponsor Day 2 readout: [Confirmed/Needs confirmation]",
-    goodExample:"CUSTOMER TEAM:\n• Business Owner: Director of Finance Operations — owns the invoice process, presents business impact on Day 2\n• SME: Senior AP Analyst — the persona from Step 2, available full 48 hours\n• Executive Sponsor: CFO — confirmed attending Day 2 Shark Tank at 2pm\n\nORACLE TEAM:\n• Delivery Lead: [Oracle Account Team Lead]\n• Technical Lead: [Oracle AI Engineer]\n• UX Designer: Requested — key for wireframing on Day 1\n\nEXTENDED:\n• University Ambassador: Requested from CAME Outcomes team\n• Oracle AI Specialist: On request for technology mapping\n\nCALENDAR:\n• Sprint targeting Q1 2025\n• Day 1 + Day 2 full-day: Business Owner + SME + Oracle team confirmed\n• CFO: Day 2 readout confirmed at 2pm",
-    badExample:"We'll figure out the team closer to the Sprint date. Probably a few people from finance and some Oracle folks.",
-    tips:[
-      "No exec sponsor = no Sprint. The Shark Tank requires a decision-maker.",
-      "The SME is the most critical customer participant. Without them, prototype screens will be wrong.",
-      "University Ambassadors (CAME Outcomes) bring AI-native skills — request early.",
-      "The UX Designer role is undervalued. Wireframes before code saves more time than anything else.",
-    ],
-    videoTitle:"Building the Right Sprint Team: Roles and Responsibilities",
-    videoSearch:"oracle innovation sprint team roles design sprint facilitation",
-    placeholder:"CUSTOMER TEAM (Business Owner, SME, Executive Sponsor):\n\nORACLE TEAM (Delivery Lead, Technical Lead, UX Designer):\n\nEXTENDED TEAM (University Ambassador, Partner, Oracle AI Specialist):\n\nCALENDAR CONFIRMATION (Day 1, Day 2, Exec Shark Tank):",
-    aiPrompt:`You are a senior facilitator for the Oracle AI Innovation Sprint Ideation Journey.
-
-Evaluate this TEAM MAKEUP. Approve only if ALL are true:
-1. Customer REQUIRED roles addressed: Business Owner and Subject Matter Expert
-2. Oracle REQUIRED roles addressed: Delivery Lead and Technical Lead
-3. Executive Sponsor attendance for Day 2 is addressed
-4. Optional roles acknowledged
-5. Full-day availability for required participants mentioned or implied
-
-Team Makeup submitted:
-{INPUT}
-
-Respond ONLY with valid JSON, no markdown:
-{"approved":false,"quality":"needs_work","summary":"","issues":[],"suggestions":[]}`
-  },
-];
-
-// ── Step 1 helpers ────────────────────────────────────────────────────────────
-function buildStep1Prompt(d) {
-  return `You are a senior facilitator for the Oracle AI Innovation Sprint Ideation Journey.
-
-Evaluate this PROBLEM DEFINITION for a Sprint use case:
-
-COMPANY: ${d.companyName}
-USE CASE TITLE: ${d.useCaseTitle}
-BUSINESS AREA: ${d.businessArea}
-PROBLEM STATEMENT: ${d.problemStatement}
-WHO IS AFFECTED: ${d.affectedRole}
-HOW OFTEN: ${d.frequency}
-CURRENT WORKAROUND: ${d.currentWorkaround||'Not specified'}
-BUSINESS IMPACT TYPES: ${d.businessImpact.join(', ')||'None selected'}
-ESTIMATED IMPACT: ${d.estimatedImpact||'Not specified'}
-
-Evaluate against these criteria:
-1. SPECIFIC: Is the problem statement specific enough to build a prototype around? (Names a particular process — not "improve operations")
-2. AI-APPROPRIATE: Does this require AI reasoning, generation, or pattern recognition — or could a simple rule/workflow handle it?
-3. SCOPED: Can a meaningful prototype be built in 24–48 hours?
-4. IMPACT: Is there a clear business impact implied or stated?
-5. USE CASE TITLE: Is the title descriptive and specific enough?
-
-Be constructive but critical. Vague problem statements must not pass.
-If the problem statement needs improvement, suggest a specific "How Might We" (HMW) rewrite.
-
-Respond ONLY with valid JSON, no markdown:
-{"approved":false,"quality":"needs_work","summary":"","issues":[],"suggestions":[]}`;
-}
-
-function assembleStep1(d) {
-  return [
-    `Company: ${d.companyName}`,
-    `Use Case: ${d.useCaseTitle}`,
-    `Business Area: ${d.businessArea}`,
-    ``,
-    `Problem: ${d.problemStatement}`,
-    `Affected: ${d.affectedRole}`,
-    `Frequency: ${d.frequency}`,
-    d.currentWorkaround ? `Workaround: ${d.currentWorkaround}` : null,
-    `Business impact: ${d.businessImpact.join(', ')}`,
-    d.estimatedImpact ? `Estimated impact: ${d.estimatedImpact}` : null,
-  ].filter(Boolean).join('\n');
-}
-
-// ── Step 2 helpers ────────────────────────────────────────────────────────────
-function buildStep2Prompt(d, ctx) {
-  const tasks = d.dailyTasks.filter(t=>t.trim()).map(t=>`• ${t}`).join('\n');
-  return `You are a senior facilitator for the Oracle AI Innovation Sprint Ideation Journey.
-
-Evaluate this TARGET PERSONA for:
-Company: ${ctx.companyName}
-Use Case: ${ctx.useCaseTitle}
-Problem from Step 1: ${ctx.problemStatement}
-
-PERSONA:
-Job Title: ${d.jobTitle}
-Department / Team: ${d.department}
-Technical Proficiency: ${d.proficiency||'Not specified'}
-
-Primary Responsibility: ${d.primaryResponsibility}
-Daily Tasks That Take Most Time:
-${tasks||'Not specified'}
-Systems / Tools Used: ${d.toolsUsed||'Not specified'}
-
-Specific Pain: ${d.specificPain}
-Pain Cost: ${d.painCost||'Not specified'}
-
-Connection to Problem: ${d.problemConnection}
-Sprint Participation: ${d.sprintParticipation||'TBD'}
-Sprint Role: ${d.sprintRole||'Not specified'}
-
-Evaluate against these criteria:
-1. SPECIFIC ROLE: Is a specific job title and team named — not "users" or "the team"?
-2. DAILY WORKFLOW: Are the daily tasks specific enough for a developer to design for this person?
-3. PAIN CONNECTION: Is their specific pain clearly and directly linked to the Step 1 problem?
-4. AI VALUE: Would this persona clearly notice the difference the AI prototype makes in their day?
-5. SPRINT READINESS: Is this person the right participant — not just a stakeholder, but someone who lives the problem?
-
-Be constructive but direct. Vague personas ("finance team members") must not pass.
-
-Respond ONLY with valid JSON, no markdown:
-{"approved":false,"quality":"needs_work","summary":"","issues":[],"suggestions":[]}`;
-}
-
-function assembleStep2(d) {
-  const tasks = d.dailyTasks.filter(t=>t.trim());
-  return [
-    `Job Title: ${d.jobTitle}`,
-    `Department: ${d.department}`,
-    `Technical Proficiency: ${d.proficiency}`,
-    ``,
-    `Primary Responsibility: ${d.primaryResponsibility}`,
-    tasks.length ? `Daily Tasks:\n${tasks.map(t=>`• ${t}`).join('\n')}` : null,
-    d.toolsUsed ? `Tools Used: ${d.toolsUsed}` : null,
-    ``,
-    `Specific Pain: ${d.specificPain}`,
-    d.painCost ? `Pain Cost: ${d.painCost}` : null,
-    ``,
-    `Connection to Problem: ${d.problemConnection}`,
-    d.sprintParticipation ? `Sprint Participation: ${d.sprintParticipation}` : null,
-    d.sprintRole ? `Sprint Role: ${d.sprintRole}` : null,
-  ].filter(Boolean).join('\n');
-}
-
-// ── Step 3 helpers ────────────────────────────────────────────────────────────
-function buildStep3Prompt(d, ctx) {
-  const steps = d.workflowSteps.filter(s=>s.action.trim())
-    .map((s,i)=>`Step ${i+1}: ${s.action}${s.system?` — Tool/system: ${s.system}`:''}`).join('\n');
-  const pains = d.painPoints.filter(p=>p.trim()).map(p=>`• ${p}`).join('\n');
-  return `You are a senior facilitator for the Oracle AI Innovation Sprint Ideation Journey.
-
-Evaluate this USER JOURNEY MAP for:
-Company: ${ctx.companyName}
-Use Case: ${ctx.useCaseTitle}
-Problem from Step 1: ${ctx.problemStatement}
-Persona from Step 2: ${ctx.persona||'Not specified'}
-
-AS-IS WORKFLOW:
-${steps||'Not specified'}
-
-KEY PAIN POINTS:
-${pains||'Not specified'}
-
-WHERE AI INTERVENES: ${d.aiIntervention}
-
-TO-BE STATE: ${d.toBeState}
-
-Evaluate against these criteria:
-1. Describes CURRENT STATE workflow in specific steps — not the desired future state
-2. At least 2 specific PAIN POINTS are identified with enough context to act on
-3. Data or systems the persona touches are mentioned
-4. A clear AI INTERVENTION POINT is identified
-5. Brief TO-BE state description is included
-
-Be constructive but direct.
-
-Respond ONLY with valid JSON, no markdown:
-{"approved":false,"quality":"needs_work","summary":"","issues":[],"suggestions":[]}`;
-}
-
-function assembleStep3(d) {
-  const steps = d.workflowSteps.filter(s=>s.action.trim())
-    .map((s,i)=>`Step ${i+1}: ${s.action}${s.system?` — Tool/system: ${s.system}`:''}`);
-  const pains = d.painPoints.filter(p=>p.trim());
-  return [
-    steps.length ? `AS-IS WORKFLOW:\n${steps.join('\n')}` : null,
-    ``,
-    pains.length ? `KEY PAIN POINTS:\n${pains.map(p=>`• ${p}`).join('\n')}` : null,
-    ``,
-    d.aiIntervention ? `Where AI intervenes: ${d.aiIntervention}` : null,
-    d.toBeState ? `TO-BE state: ${d.toBeState}` : null,
-  ].filter(Boolean).join('\n');
-}
-
-// ── Step 4 helpers ────────────────────────────────────────────────────────────
-function buildStep4Prompt(d, ctx) {
-  const scenarios = d.scenarios.map((s,i)=>
-    `SCENARIO ${i+1}:\nGIVEN: ${s.given}\nWHEN: ${s.when}\nTHEN: ${s.then}\nWOW: ${s.wow}`
-  ).join('\n\n');
-  return `You are a senior facilitator for the Oracle AI Innovation Sprint Ideation Journey.
-
-Evaluate these DEMO SCENARIOS for:
-Company: ${ctx.companyName}
-Use Case: ${ctx.useCaseTitle}
-Problem from Step 1: ${ctx.problemStatement}
-
-${scenarios}
-
-Evaluate against these criteria:
-1. All four elements present: GIVEN, WHEN, THEN, WOW
-2. GIVEN establishes specific realistic context
-3. WHEN is a specific observable trigger
-4. THEN describes a specific AI output — not just "AI processes it"
-5. WOW describes a concrete moment of executive-visible value
-6. Achievable as a prototype in 24–48 hours
-
-Respond ONLY with valid JSON, no markdown:
-{"approved":false,"quality":"needs_work","summary":"","issues":[],"suggestions":[]}`;
-}
-
-function assembleStep4(d) {
-  return d.scenarios.map((s,i)=>
-    `SCENARIO ${i+1}\nGIVEN: ${s.given}\nWHEN: ${s.when}\nTHEN: ${s.then}\nWOW: ${s.wow}`
-  ).join('\n\n');
-}
-
-// ── Step 5 helpers ────────────────────────────────────────────────────────────
-function buildStep5Prompt(d, ctx) {
-  const inS = d.inScope.filter(x=>x.trim()).map(x=>`• ${x}`).join('\n');
-  const outS = d.outOfScope.filter(x=>x.trim()).map(x=>`• ${x}`).join('\n');
-  return `You are a senior facilitator for the Oracle AI Innovation Sprint Ideation Journey.
-
-Evaluate this PROTOTYPE SCOPE for:
-Company: ${ctx.companyName}
-Use Case: ${ctx.useCaseTitle}
-
-IN SCOPE:
-${inS||'Not specified'}
-
-OUT OF SCOPE:
-${outS||'Not specified'}
-
-FIDELITY NOTE: ${d.fidelityNote||'Not specified'}
-
-Evaluate against these criteria:
-1. IN SCOPE lists SPECIFIC features — not vague capabilities
-2. OUT OF SCOPE explicitly names excluded things
-3. Realistic for 24–48 hour build
-4. No specific Oracle products mandated
-5. Scope maps to the demo scenarios from Step 4
-
-Respond ONLY with valid JSON, no markdown:
-{"approved":false,"quality":"needs_work","summary":"","issues":[],"suggestions":[]}`;
-}
-
-function assembleStep5(d) {
-  const inS = d.inScope.filter(x=>x.trim());
-  const outS = d.outOfScope.filter(x=>x.trim());
-  return [
-    inS.length ? `IN SCOPE:\n${inS.map(x=>`• ${x}`).join('\n')}` : null,
-    ``,
-    outS.length ? `OUT OF SCOPE:\n${outS.map(x=>`• ${x}`).join('\n')}` : null,
-    d.fidelityNote ? `Fidelity note: ${d.fidelityNote}` : null,
-  ].filter(Boolean).join('\n');
-}
-
-// ── Step 6 helpers ────────────────────────────────────────────────────────────
-function buildStep6Prompt(d, ctx) {
-  const b = d.businessOutcomes.filter(x=>x.trim()).map(x=>`• ${x}`).join('\n');
-  const t = d.technicalFeasibility.filter(x=>x.trim()).map(x=>`• ${x}`).join('\n');
-  const e = d.executiveConfidence.filter(x=>x.trim()).map(x=>`• ${x}`).join('\n');
-  return `You are a senior facilitator for the Oracle AI Innovation Sprint Ideation Journey.
-
-Evaluate these SUCCESS CRITERIA for:
-Company: ${ctx.companyName}
-Use Case: ${ctx.useCaseTitle}
-Problem from Step 1: ${ctx.problemStatement}
-
-BUSINESS OUTCOME:
-${b||'Not specified'}
-
-TECHNICAL FEASIBILITY:
-${t||'Not specified'}
-
-EXECUTIVE CONFIDENCE:
-${e||'Not specified'}
-
-Evaluate against these criteria:
-1. BUSINESS OUTCOME includes at least one measurable metric
-2. TECHNICAL FEASIBILITY defines what must work in the prototype — specific, testable
-3. EXECUTIVE CONFIDENCE describes what an exec needs to see or experience to vote yes
-4. All criteria are observable — not subjective
-5. Criteria connect to the problem statement from Step 1
-
-Respond ONLY with valid JSON, no markdown:
-{"approved":false,"quality":"needs_work","summary":"","issues":[],"suggestions":[]}`;
-}
-
-function assembleStep6(d) {
-  const b = d.businessOutcomes.filter(x=>x.trim());
-  const t = d.technicalFeasibility.filter(x=>x.trim());
-  const e = d.executiveConfidence.filter(x=>x.trim());
-  return [
-    b.length ? `BUSINESS OUTCOME:\n${b.map(x=>`• ${x}`).join('\n')}` : null,
-    ``,
-    t.length ? `TECHNICAL FEASIBILITY:\n${t.map(x=>`• ${x}`).join('\n')}` : null,
-    ``,
-    e.length ? `EXECUTIVE CONFIDENCE:\n${e.map(x=>`• ${x}`).join('\n')}` : null,
-  ].filter(Boolean).join('\n');
-}
-
-// ── Step 7 helpers ────────────────────────────────────────────────────────────
-function buildStep7Prompt(d, ctx) {
-  const types = d.dataTypes.filter(x=>x.type.trim()).map(x=>`• ${x.type}${x.volume?` — Volume: ${x.volume}`:''}`).join('\n');
-  const chars = d.characteristics.filter(x=>x.trim()).map(x=>`• ${x}`).join('\n');
-  const sens = d.sensitiveFields.filter(x=>x.trim()).map(x=>`• ${x}`).join('\n');
-  const rules = d.businessRules.filter(x=>x.trim()).map(x=>`• ${x}`).join('\n');
-  return `You are a senior facilitator for the Oracle AI Innovation Sprint Ideation Journey.
-
-Evaluate these SYNTHETIC DATA requirements for:
-Company: ${ctx.companyName}
-Use Case: ${ctx.useCaseTitle}
-
-DATA TYPES NEEDED:
-${types||'Not specified'}
-
-KEY CHARACTERISTICS:
-${chars||'Not specified'}
-
-SENSITIVE FIELDS (fabricated):
-${sens||'Not specified'}
-
-BUSINESS RULES:
-${rules||'Not specified'}
-
-DEMO PLANTS: ${d.demoPlants||'Not specified'}
-
-Evaluate against these criteria:
-1. SPECIFIC data types are named — not just "sample data"
-2. Volume is estimated
-3. Key characteristics are described
-4. Sensitive fields are identified
-5. Business rules or constraints are documented
-6. Demo plants are mentioned or implied
-
-Respond ONLY with valid JSON, no markdown:
-{"approved":false,"quality":"needs_work","summary":"","issues":[],"suggestions":[]}`;
-}
-
-function assembleStep7(d) {
-  const types = d.dataTypes.filter(x=>x.type.trim());
-  const chars = d.characteristics.filter(x=>x.trim());
-  const sens = d.sensitiveFields.filter(x=>x.trim());
-  const rules = d.businessRules.filter(x=>x.trim());
-  return [
-    types.length ? `DATA TYPES NEEDED:\n${types.map(x=>`• ${x.type}${x.volume?` — Volume: ${x.volume}`:''}`).join('\n')}` : null,
-    ``,
-    chars.length ? `KEY CHARACTERISTICS:\n${chars.map(x=>`• ${x}`).join('\n')}` : null,
-    ``,
-    sens.length ? `SENSITIVE FIELDS:\n${sens.map(x=>`• ${x}`).join('\n')}` : null,
-    ``,
-    rules.length ? `BUSINESS RULES:\n${rules.map(x=>`• ${x}`).join('\n')}` : null,
-    ``,
-    d.demoPlants ? `DEMO PLANTS:\n${d.demoPlants}` : null,
-  ].filter(Boolean).join('\n');
-}
-
-// ── Step 8 helpers ────────────────────────────────────────────────────────────
-function buildStep8Prompt(d, ctx) {
-  return `You are a senior facilitator for the Oracle AI Innovation Sprint Ideation Journey.
-
-Evaluate this TEAM MAKEUP for:
-Company: ${ctx.companyName}
-Use Case: ${ctx.useCaseTitle}
-
-CUSTOMER TEAM:
-Business Owner: ${d.businessOwner||'Not specified'}
-Subject Matter Expert: ${d.sme||'Not specified'}
-Executive Sponsor: ${d.execSponsor||'Not specified'} — Day 2 attendance: ${d.execAttending||'Not specified'}
-
-ORACLE TEAM:
-Delivery Lead: ${d.deliveryLead||'Not specified'}
-Technical Lead: ${d.technicalLead||'Not specified'}
-UX Designer: ${d.uxDesigner||'Not specified'}
-
-EXTENDED TEAM:
-University Ambassador: ${d.universityAmbassador||'Not specified'}
-Partner: ${d.partner||'Not specified'}
-Oracle AI Specialist: ${d.aiSpecialist||'Not specified'}
-
-CALENDAR:
-Day 1: ${d.day1Date||'Not specified'}
-Day 2: ${d.day2Date||'Not specified'}
-Exec Day 2 readout confirmed: ${d.calendarConfirmed||'Not specified'}
-
-Evaluate against these criteria:
-1. Customer REQUIRED roles addressed: Business Owner and Subject Matter Expert
-2. Oracle REQUIRED roles addressed: Delivery Lead and Technical Lead
-3. Executive Sponsor attendance for Day 2 is addressed
-4. Optional roles acknowledged
-5. Full-day availability for required participants mentioned or implied (Day 1 / Day 2 dates present)
-
-Respond ONLY with valid JSON, no markdown:
-{"approved":false,"quality":"needs_work","summary":"","issues":[],"suggestions":[]}`;
-}
-
-function assembleStep8(d) {
-  return [
-    `CUSTOMER TEAM:`,
-    `• Business Owner: ${d.businessOwner}`,
-    `• SME: ${d.sme}`,
-    `• Executive Sponsor: ${d.execSponsor}${d.execAttending?` — Day 2: ${d.execAttending}`:''}`,
-    ``,
-    `ORACLE TEAM:`,
-    `• Delivery Lead: ${d.deliveryLead}`,
-    `• Technical Lead: ${d.technicalLead}`,
-    d.uxDesigner ? `• UX Designer: ${d.uxDesigner}` : null,
-    ``,
-    (d.universityAmbassador||d.partner||d.aiSpecialist) ? `EXTENDED TEAM:` : null,
-    d.universityAmbassador ? `• University Ambassador: ${d.universityAmbassador}` : null,
-    d.partner ? `• Partner: ${d.partner}` : null,
-    d.aiSpecialist ? `• Oracle AI Specialist: ${d.aiSpecialist}` : null,
-    ``,
-    `CALENDAR:`,
-    `• Day 1: ${d.day1Date}`,
-    `• Day 2: ${d.day2Date}`,
-    d.calendarConfirmed ? `• Exec Day 2 readout: ${d.calendarConfirmed}` : null,
-  ].filter(Boolean).join('\n');
-}
-
-// ── AI review (calls server-side proxy — key stays on the server) ─────────────
-async function reviewWithAI(prompt) {
+// ── AI review (the server holds the key, builds the prompt and applies the approval rule) ──
+async function reviewWithAI(step, forms) {
+  const offline = "The reviewer could not be reached. Your answers are saved. Check your connection and try again.";
   try {
     const res = await fetch("/api/review",{
       method:"POST",
       headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({prompt}),
+      body:JSON.stringify({step, forms}),
     });
     const data = await res.json();
-    const raw = data.content?.[0]?.text||"{}";
-    return JSON.parse(raw.replace(/```json|```/g,"").trim());
+    if(!res.ok || !Array.isArray(data.criteria)) return {error:data.error||offline};
+    return data;
   } catch {
-    return {approved:false,quality:"needs_work",summary:"AI reviewer unavailable. Check your connection and try again.",issues:["Connection error"],suggestions:["Try again in a moment"]};
+    return {error:offline};
   }
+}
+
+// ── Saved progress (this browser only) ────────────────────────────────────────
+const SAVE_KEY = "ideation-journey-v1";
+function loadSaved() {
+  const fresh = {forms:emptyForms(),status:Array(8).fill("active"),feedback:Array(8).fill(null),
+    reviewed:Array(8).fill(null),currentStep:0,story:null};
+  try {
+    const saved = JSON.parse(localStorage.getItem(SAVE_KEY));
+    if(!saved) return fresh;
+    return {...fresh,...saved,
+      forms:fresh.forms.map((f,i)=>({...f,...saved.forms[i]})),
+      status:saved.status.map(s=>s==="reviewing"?"active":s)};
+  } catch { return fresh; }
 }
 
 // ── Styled input helpers ──────────────────────────────────────────────────────
@@ -760,6 +78,158 @@ const selectBase = (hasErr=false) => ({
   cursor:"pointer",
 });
 
+// ── Section help: the "?" button and the panel it opens ───────────────────────
+const StoryContext = createContext({story:"finance",setStory:()=>{}});
+
+const HelpButton = ({open,onToggle,about,panelId}) => (
+  <button type="button" onClick={onToggle} aria-expanded={open} aria-controls={open?panelId:undefined}
+    aria-label={`${open?"Hide":"Show"} tips and examples for ${about}`} title="Tips and examples" className="help-btn"
+    style={{background:open?C.gold:C.white,color:open?C.white:C.goldDk}}>?</button>
+);
+
+const helpHead = (text,color=C.muted) => (
+  <div style={{fontFamily:"system-ui,sans-serif",fontSize:"0.78rem",fontWeight:700,color,marginBottom:"0.35rem"}}>{text}</div>
+);
+
+function SectionHelp({helpId,id}) {
+  const {story,setStory} = useContext(StoryContext);
+  const h = HELP[helpId];
+  const body = {fontFamily:"system-ui,sans-serif",fontSize:"0.86rem",lineHeight:1.6,color:C.ink,margin:0};
+  const box = {...body,whiteSpace:"pre-wrap",overflowWrap:"anywhere",borderRadius:4,padding:"0.7rem 0.9rem"};
+  return (
+    <div id={id} style={{background:C.ivory,border:`1px solid ${C.goldLt}`,borderRadius:6,
+      padding:"0.95rem 1.05rem",display:"flex",flexDirection:"column",gap:"0.95rem",animation:"fadeIn 0.15s ease"}}>
+      <p style={body}>{h.ask}</p>
+      <div>
+        <div style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:"0.4rem",marginBottom:"0.5rem"}}>
+          <span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.78rem",fontWeight:700,color:C.green,marginRight:"0.3rem"}}>Great example from</span>
+          {STORIES.map(s=>(
+            <button key={s.id} type="button" onClick={()=>setStory(s.id)} aria-pressed={story===s.id} style={{
+              padding:"0.22rem 0.65rem",borderRadius:20,cursor:"pointer",
+              border:`1px solid ${story===s.id?C.green:C.creamDk}`,
+              background:story===s.id?C.greenLt:C.white,color:story===s.id?C.green:C.muted,
+              fontFamily:"system-ui,sans-serif",fontSize:"0.76rem",fontWeight:story===s.id?600:400}}>{s.label}</button>
+          ))}
+        </div>
+        <div style={{...box,background:C.greenLt}}>{h.examples[story]}</div>
+      </div>
+      {h.weak&&(
+        <div>
+          {helpHead("Too vague",C.red)}
+          <div style={{...box,background:C.redLt}}>“{h.weak}”
+            <div style={{color:C.muted,marginTop:"0.3rem"}}>{h.weakWhy}</div>
+          </div>
+        </div>
+      )}
+      <div>
+        {helpHead("Tips")}
+        <ul style={{...body,paddingLeft:"1.1rem"}}>{h.tips.map((t,i)=><li key={i} style={{marginBottom:"0.2rem"}}>{t}</li>)}</ul>
+      </div>
+    </div>
+  );
+}
+
+// ── Shared form pieces ────────────────────────────────────────────────────────
+// These must stay outside the step forms. Defined inside one, they are rebuilt on
+// every keystroke and the text box loses focus after each letter.
+function SectionCard({title,helpId,children}) {
+  const [open,setOpen] = useState(false);
+  const panelId = useId();
+  return (
+    <div style={{marginBottom:"1.1rem",border:`1px solid ${C.creamDk}`,borderRadius:6,overflow:"hidden"}}>
+      <div style={{padding:"0.4rem 0.7rem 0.4rem 1rem",background:C.cream,borderBottom:`1px solid ${C.creamDk}`,
+        display:"flex",alignItems:"center",gap:"0.5rem"}}>
+        <div style={{width:"2px",height:"1rem",background:C.gold,borderRadius:1}}/>
+        <span style={{flex:1,fontFamily:"system-ui,sans-serif",fontSize:"0.72rem",fontWeight:700,
+          letterSpacing:"0.16em",textTransform:"uppercase",color:C.muted}}>{title}</span>
+        {helpId&&<HelpButton open={open} onToggle={()=>setOpen(!open)} about={title} panelId={panelId}/>}
+      </div>
+      <div style={{padding:"1rem",background:C.white,display:"flex",flexDirection:"column",gap:"0.75rem"}}>
+        {open&&<SectionHelp helpId={helpId} id={panelId}/>}
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function Label({text,required=true,hint,helpId}) {
+  const [open,setOpen] = useState(false);
+  const panelId = useId();
+  return (
+    <div style={{marginBottom:"0.3rem"}}>
+      <span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.78rem",fontWeight:600,color:C.muted}}>
+        {text}
+      </span>
+      {required&&<span style={{color:C.gold,marginLeft:"0.2rem"}}>*</span>}
+      {hint&&<span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.73rem",color:C.faint,marginLeft:"0.4rem"}}>— {hint}</span>}
+      {helpId&&<span style={{marginLeft:"0.5rem"}}><HelpButton open={open} onToggle={()=>setOpen(!open)} about={text} panelId={panelId}/></span>}
+      {open&&<div style={{margin:"0.5rem 0"}}><SectionHelp helpId={helpId} id={panelId}/></div>}
+    </div>
+  );
+}
+
+const ListField = ({data,onChange,showVal,listKey,label,hint,placeholder,max,minFilled=0}) => {
+  const items = data[listKey];
+  const setItems = next => onChange({...data,[listKey]:next});
+  const filled = items.filter(x=>x.trim()).length;
+  return (
+    <div>
+      <Label text={label} hint={hint} required={minFilled>0}/>
+      <div style={{display:"flex",flexDirection:"column",gap:"0.4rem"}}>
+        {items.map((v,idx)=>(
+          <div key={idx} style={{display:"flex",alignItems:"center",gap:"0.5rem"}}>
+            <input type="text" value={v}
+              onChange={e=>setItems(items.map((x,i)=>i===idx?e.target.value:x))}
+              placeholder={placeholder}
+              style={{...inputBase(),flex:1}}/>
+            {items.length>1&&(
+              <button onClick={()=>setItems(items.filter((_,i)=>i!==idx))} type="button" style={{
+                width:"1.5rem",height:"1.5rem",borderRadius:"50%",
+                background:C.cream,border:`1px solid ${C.creamDk}`,
+                color:C.faint,cursor:"pointer",fontSize:"0.85rem",
+                display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,
+              }}>×</button>
+            )}
+          </div>
+        ))}
+      </div>
+      {showVal&&minFilled>0&&filled<minFilled&&(
+        <div style={{fontSize:"0.72rem",color:C.red,marginTop:"0.3rem"}}>Add at least {minFilled} item{minFilled>1?"s":""}</div>
+      )}
+      {items.length<max&&(
+        <button onClick={()=>setItems([...items,""])} type="button" style={{
+          marginTop:"0.4rem",padding:"0.3rem 0.7rem",
+          background:C.ivory,border:`1px dashed ${C.creamDk}`,
+          borderRadius:4,cursor:"pointer",
+          fontFamily:"system-ui,sans-serif",fontSize:"0.78rem",color:C.faint,
+        }}>
+          + Add another
+        </button>
+      )}
+    </div>
+  );
+};
+
+const ChoiceRow = ({data,set,k,opts,goodVal}) => (
+  <div style={{display:"flex",gap:"0.45rem",marginTop:"0.15rem",flexWrap:"wrap"}}>
+    {opts.map(opt=>{
+      const sel = data[k]===opt;
+      const isGood = opt===goodVal;
+      return (
+        <button key={opt} onClick={()=>set(k,opt)} type="button" style={{
+          padding:"0.4rem 0.7rem",
+          border:`1px solid ${sel?(isGood?C.green:C.gold):C.creamDk}`,
+          borderRadius:4,
+          background:sel?(isGood?C.greenLt:C.goldBg):C.white,
+          color:sel?(isGood?C.green:C.gold):C.muted,
+          fontFamily:"system-ui,sans-serif",fontSize:"0.78rem",fontWeight:sel?600:400,
+          cursor:"pointer",transition:"all 0.15s",
+        }}>{opt}</button>
+      );
+    })}
+  </div>
+);
+
 // ── Step 1 form component ─────────────────────────────────────────────────────
 function Step1Form({data, onChange, showVal}) {
   const set = (k,v) => onChange({...data,[k]:v});
@@ -771,33 +241,11 @@ function Step1Form({data, onChange, showVal}) {
   };
   const req = (k,min=1) => showVal && (data[k]?.trim?.()?.length||0)<min;
 
-  const SectionCard = ({title,children}) => (
-    <div style={{marginBottom:"1.1rem",border:`1px solid ${C.creamDk}`,borderRadius:6,overflow:"hidden"}}>
-      <div style={{padding:"0.5rem 1rem",background:C.cream,borderBottom:`1px solid ${C.creamDk}`,
-        display:"flex",alignItems:"center",gap:"0.5rem"}}>
-        <div style={{width:"2px",height:"1rem",background:C.gold,borderRadius:1}}/>
-        <span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.72rem",fontWeight:700,
-          letterSpacing:"0.16em",textTransform:"uppercase",color:C.faint}}>{title}</span>
-      </div>
-      <div style={{padding:"1rem",background:C.white,display:"flex",flexDirection:"column",gap:"0.75rem"}}>
-        {children}
-      </div>
-    </div>
-  );
 
-  const Label = ({text,required=true,hint}) => (
-    <div style={{marginBottom:"0.3rem"}}>
-      <span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.78rem",fontWeight:600,color:C.muted}}>
-        {text}
-      </span>
-      {required&&<span style={{color:C.gold,marginLeft:"0.2rem"}}>*</span>}
-      {hint&&<span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.73rem",color:C.faint,marginLeft:"0.4rem"}}>— {hint}</span>}
-    </div>
-  );
 
   return (
     <div>
-      <SectionCard title="Project Context">
+      <SectionCard title="Project Context" helpId="1.context">
         <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"0.75rem"}}>
           <div>
             <Label text="Company Name"/>
@@ -818,7 +266,7 @@ function Step1Form({data, onChange, showVal}) {
         </div>
       </SectionCard>
 
-      <SectionCard title="The Problem">
+      <SectionCard title="The Problem" helpId="1.problem">
         <div>
           <Label text="Business Area"/>
           <select value={data.businessArea} onChange={e=>set("businessArea",e.target.value)}
@@ -865,7 +313,7 @@ function Step1Form({data, onChange, showVal}) {
         </div>
       </SectionCard>
 
-      <SectionCard title="The Impact">
+      <SectionCard title="The Impact" helpId="1.impact">
         <div>
           <Label text="Current manual workaround" required={false} hint="what happens today without AI"/>
           <textarea value={data.currentWorkaround}
@@ -947,34 +395,12 @@ function Step2Form({data, onChange, showVal}) {
 
   const req = (k,min=1) => showVal && (data[k]?.trim?.()?.length||0)<min;
 
-  const SectionCard = ({title,children}) => (
-    <div style={{marginBottom:"1.1rem",border:`1px solid ${C.creamDk}`,borderRadius:6,overflow:"hidden"}}>
-      <div style={{padding:"0.5rem 1rem",background:C.cream,borderBottom:`1px solid ${C.creamDk}`,
-        display:"flex",alignItems:"center",gap:"0.5rem"}}>
-        <div style={{width:"2px",height:"1rem",background:C.gold,borderRadius:1}}/>
-        <span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.72rem",fontWeight:700,
-          letterSpacing:"0.16em",textTransform:"uppercase",color:C.faint}}>{title}</span>
-      </div>
-      <div style={{padding:"1rem",background:C.white,display:"flex",flexDirection:"column",gap:"0.75rem"}}>
-        {children}
-      </div>
-    </div>
-  );
 
-  const Label = ({text,required=true,hint}) => (
-    <div style={{marginBottom:"0.3rem"}}>
-      <span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.78rem",fontWeight:600,color:C.muted}}>
-        {text}
-      </span>
-      {required&&<span style={{color:C.gold,marginLeft:"0.2rem"}}>*</span>}
-      {hint&&<span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.73rem",color:C.faint,marginLeft:"0.4rem"}}>— {hint}</span>}
-    </div>
-  );
 
   return (
     <div>
       {/* Section 1: The Person */}
-      <SectionCard title="The Person">
+      <SectionCard title="The Person" helpId="2.person">
         <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"0.75rem"}}>
           <div>
             <Label text="Job Title"/>
@@ -1026,7 +452,7 @@ function Step2Form({data, onChange, showVal}) {
       </SectionCard>
 
       {/* Section 2: Their Daily Reality */}
-      <SectionCard title="Their Daily Reality">
+      <SectionCard title="Their Daily Reality" helpId="2.daily">
         <div>
           <Label text="Primary responsibility" hint="complete the sentence: 'Their main job is to...'"/>
           <input type="text" value={data.primaryResponsibility}
@@ -1091,7 +517,7 @@ function Step2Form({data, onChange, showVal}) {
       </SectionCard>
 
       {/* Section 3: Their Pain */}
-      <SectionCard title="Their Pain">
+      <SectionCard title="Their Pain" helpId="2.pain">
         <div>
           <Label text="What is the specific pain they experience related to the problem?"/>
           <textarea value={data.specificPain}
@@ -1112,7 +538,7 @@ function Step2Form({data, onChange, showVal}) {
       </SectionCard>
 
       {/* Section 4: Sprint Connection */}
-      <SectionCard title="Sprint Connection">
+      <SectionCard title="Sprint Connection" helpId="2.connection">
         <div>
           <Label text="How does this persona directly connect to the problem defined in Step 1?"/>
           <textarea value={data.problemConnection}
@@ -1186,36 +612,14 @@ function Step3Form({data, onChange, showVal}) {
 
   const req = (k,min=1) => showVal && (data[k]?.trim?.()?.length||0)<min;
 
-  const SectionCard = ({title,children}) => (
-    <div style={{marginBottom:"1.1rem",border:`1px solid ${C.creamDk}`,borderRadius:6,overflow:"hidden"}}>
-      <div style={{padding:"0.5rem 1rem",background:C.cream,borderBottom:`1px solid ${C.creamDk}`,
-        display:"flex",alignItems:"center",gap:"0.5rem"}}>
-        <div style={{width:"2px",height:"1rem",background:C.gold,borderRadius:1}}/>
-        <span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.72rem",fontWeight:700,
-          letterSpacing:"0.16em",textTransform:"uppercase",color:C.faint}}>{title}</span>
-      </div>
-      <div style={{padding:"1rem",background:C.white,display:"flex",flexDirection:"column",gap:"0.75rem"}}>
-        {children}
-      </div>
-    </div>
-  );
 
-  const Label = ({text,required=true,hint}) => (
-    <div style={{marginBottom:"0.3rem"}}>
-      <span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.78rem",fontWeight:600,color:C.muted}}>
-        {text}
-      </span>
-      {required&&<span style={{color:C.gold,marginLeft:"0.2rem"}}>*</span>}
-      {hint&&<span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.73rem",color:C.faint,marginLeft:"0.4rem"}}>— {hint}</span>}
-    </div>
-  );
 
   const filledSteps = data.workflowSteps.filter(s=>s.action.trim()).length;
   const filledPains = data.painPoints.filter(p=>p.trim()).length;
 
   return (
     <div>
-      <SectionCard title="AS-IS Workflow">
+      <SectionCard title="AS-IS Workflow" helpId="3.asis">
         <div>
           <Label text="Walk through the current process step by step" hint="add up to 6 steps"/>
           <div style={{display:"flex",flexDirection:"column",gap:"0.5rem"}}>
@@ -1265,7 +669,7 @@ function Step3Form({data, onChange, showVal}) {
         </div>
       </SectionCard>
 
-      <SectionCard title="Pain Points">
+      <SectionCard title="Pain Points" helpId="3.pains">
         <div>
           <Label text="Where does it slow down or go wrong?" hint="add up to 4 — be specific about cost and frequency"/>
           <div style={{display:"flex",flexDirection:"column",gap:"0.4rem"}}>
@@ -1286,8 +690,8 @@ function Step3Form({data, onChange, showVal}) {
               </div>
             ))}
           </div>
-          {showVal&&filledPains<1&&(
-            <div style={{fontSize:"0.72rem",color:C.red,marginTop:"0.3rem"}}>Add at least 1 pain point</div>
+          {showVal&&filledPains<2&&(
+            <div style={{fontSize:"0.72rem",color:C.red,marginTop:"0.3rem"}}>Add at least 2 pain points</div>
           )}
           {data.painPoints.length<4&&(
             <button onClick={addPainPoint} type="button" style={{
@@ -1302,7 +706,7 @@ function Step3Form({data, onChange, showVal}) {
         </div>
       </SectionCard>
 
-      <SectionCard title="AI Intervention & TO-BE State">
+      <SectionCard title="AI Intervention & TO-BE State" helpId="3.future">
         <div>
           <Label text="Where in the workflow would AI intervene?"/>
           <textarea value={data.aiIntervention}
@@ -1341,29 +745,7 @@ function Step4Form({data, onChange, showVal}) {
 
   const req = (idx,field,min=1) => showVal && (data.scenarios[idx][field]?.trim?.()?.length||0)<min;
 
-  const SectionCard = ({title,children}) => (
-    <div style={{marginBottom:"1.1rem",border:`1px solid ${C.creamDk}`,borderRadius:6,overflow:"hidden"}}>
-      <div style={{padding:"0.5rem 1rem",background:C.cream,borderBottom:`1px solid ${C.creamDk}`,
-        display:"flex",alignItems:"center",gap:"0.5rem"}}>
-        <div style={{width:"2px",height:"1rem",background:C.gold,borderRadius:1}}/>
-        <span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.72rem",fontWeight:700,
-          letterSpacing:"0.16em",textTransform:"uppercase",color:C.faint}}>{title}</span>
-      </div>
-      <div style={{padding:"1rem",background:C.white,display:"flex",flexDirection:"column",gap:"0.75rem"}}>
-        {children}
-      </div>
-    </div>
-  );
 
-  const Label = ({text,required=true,hint}) => (
-    <div style={{marginBottom:"0.3rem"}}>
-      <span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.78rem",fontWeight:600,color:C.muted}}>
-        {text}
-      </span>
-      {required&&<span style={{color:C.gold,marginLeft:"0.2rem"}}>*</span>}
-      {hint&&<span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.73rem",color:C.faint,marginLeft:"0.4rem"}}>— {hint}</span>}
-    </div>
-  );
 
   const fields = [
     {key:"given",label:"GIVEN",hint:"the starting context — who, where, what situation",ph:"e.g. The AP Analyst has 47 invoices in her morning queue, including 3 from vendors she's flagged before.",min:15},
@@ -1375,10 +757,10 @@ function Step4Form({data, onChange, showVal}) {
   return (
     <div>
       {data.scenarios.map((sc,idx)=>(
-        <SectionCard key={idx} title={`Scenario ${idx+1}${idx===0?" (required)":""}`}>
+        <SectionCard key={idx} title={`Scenario ${idx+1}${idx===0?" (required)":""}`} helpId="4.scenario">
           {fields.map(f=>(
             <div key={f.key}>
-              <Label text={f.label} hint={f.hint} required={idx===0}/>
+              <Label text={f.label} hint={f.hint} required={idx===0} helpId={idx===0?`4.${f.key}`:undefined}/>
               <textarea value={sc[f.key]}
                 onChange={e=>updateScenario(idx,f.key,e.target.value)}
                 placeholder={f.ph}
@@ -1417,93 +799,23 @@ function Step4Form({data, onChange, showVal}) {
 function Step5Form({data, onChange, showVal}) {
   const set = (k,v) => onChange({...data,[k]:v});
 
-  const addItem = (key,max) => {
-    if(data[key].length < max) onChange({...data, [key]:[...data[key],""]});
-  };
-  const updateItem = (key,idx,val) => {
-    const arr=[...data[key]]; arr[idx]=val; onChange({...data,[key]:arr});
-  };
-  const removeItem = (key,idx) => {
-    onChange({...data, [key]:data[key].filter((_,i)=>i!==idx)});
-  };
 
-  const SectionCard = ({title,children}) => (
-    <div style={{marginBottom:"1.1rem",border:`1px solid ${C.creamDk}`,borderRadius:6,overflow:"hidden"}}>
-      <div style={{padding:"0.5rem 1rem",background:C.cream,borderBottom:`1px solid ${C.creamDk}`,
-        display:"flex",alignItems:"center",gap:"0.5rem"}}>
-        <div style={{width:"2px",height:"1rem",background:C.gold,borderRadius:1}}/>
-        <span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.72rem",fontWeight:700,
-          letterSpacing:"0.16em",textTransform:"uppercase",color:C.faint}}>{title}</span>
-      </div>
-      <div style={{padding:"1rem",background:C.white,display:"flex",flexDirection:"column",gap:"0.75rem"}}>
-        {children}
-      </div>
-    </div>
-  );
 
-  const Label = ({text,required=true,hint}) => (
-    <div style={{marginBottom:"0.3rem"}}>
-      <span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.78rem",fontWeight:600,color:C.muted}}>
-        {text}
-      </span>
-      {required&&<span style={{color:C.gold,marginLeft:"0.2rem"}}>*</span>}
-      {hint&&<span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.73rem",color:C.faint,marginLeft:"0.4rem"}}>— {hint}</span>}
-    </div>
-  );
 
-  const ListField = ({listKey,label,hint,placeholder,max,minFilled}) => {
-    const filled = data[listKey].filter(x=>x.trim()).length;
-    return (
-      <div>
-        <Label text={label} hint={hint}/>
-        <div style={{display:"flex",flexDirection:"column",gap:"0.4rem"}}>
-          {data[listKey].map((v,idx)=>(
-            <div key={idx} style={{display:"flex",alignItems:"center",gap:"0.5rem"}}>
-              <input type="text" value={v}
-                onChange={e=>updateItem(listKey,idx,e.target.value)}
-                placeholder={placeholder}
-                style={{...inputBase(),flex:1}}/>
-              {data[listKey].length>1&&(
-                <button onClick={()=>removeItem(listKey,idx)} type="button" style={{
-                  width:"1.5rem",height:"1.5rem",borderRadius:"50%",
-                  background:C.cream,border:`1px solid ${C.creamDk}`,
-                  color:C.faint,cursor:"pointer",fontSize:"0.85rem",
-                  display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,
-                }}>×</button>
-              )}
-            </div>
-          ))}
-        </div>
-        {showVal&&filled<minFilled&&(
-          <div style={{fontSize:"0.72rem",color:C.red,marginTop:"0.3rem"}}>Add at least {minFilled} item{minFilled>1?"s":""}</div>
-        )}
-        {data[listKey].length<max&&(
-          <button onClick={()=>addItem(listKey,max)} type="button" style={{
-            marginTop:"0.4rem",padding:"0.3rem 0.7rem",
-            background:C.ivory,border:`1px dashed ${C.creamDk}`,
-            borderRadius:4,cursor:"pointer",
-            fontFamily:"system-ui,sans-serif",fontSize:"0.78rem",color:C.faint,
-          }}>
-            + Add another
-          </button>
-        )}
-      </div>
-    );
-  };
 
   return (
     <div>
-      <SectionCard title="In Scope">
-        <ListField listKey="inScope" label="What WILL the prototype demonstrate?" hint="add up to 6 — specific features, not goals"
+      <SectionCard title="In Scope" helpId="5.in">
+        <ListField data={data} onChange={onChange} showVal={showVal} listKey="inScope" label="What WILL the prototype demonstrate?" hint="add up to 6 — specific features, not goals"
           placeholder="e.g. Invoice queue UI ranking invoices by AI duplicate risk score" max={6} minFilled={2}/>
       </SectionCard>
 
-      <SectionCard title="Out of Scope">
-        <ListField listKey="outOfScope" label="What will NOT be built?" hint="add up to 6 — be explicit"
+      <SectionCard title="Out of Scope" helpId="5.out">
+        <ListField data={data} onChange={onChange} showVal={showVal} listKey="outOfScope" label="What will NOT be built?" hint="add up to 6 — be explicit"
           placeholder="e.g. Real SAP integration (simulated data source)" max={6} minFilled={2}/>
       </SectionCard>
 
-      <SectionCard title="Fidelity Note">
+      <SectionCard title="Fidelity Note" helpId="5.fidelity">
         <div>
           <Label text="Any notes on what 'done' looks like" required={false}/>
           <textarea value={data.fidelityNote}
@@ -1519,94 +831,24 @@ function Step5Form({data, onChange, showVal}) {
 
 // ── Step 6 form component ─────────────────────────────────────────────────────
 function Step6Form({data, onChange, showVal}) {
-  const addItem = (key,max) => {
-    if(data[key].length < max) onChange({...data, [key]:[...data[key],""]});
-  };
-  const updateItem = (key,idx,val) => {
-    const arr=[...data[key]]; arr[idx]=val; onChange({...data,[key]:arr});
-  };
-  const removeItem = (key,idx) => {
-    onChange({...data, [key]:data[key].filter((_,i)=>i!==idx)});
-  };
 
-  const SectionCard = ({title,children}) => (
-    <div style={{marginBottom:"1.1rem",border:`1px solid ${C.creamDk}`,borderRadius:6,overflow:"hidden"}}>
-      <div style={{padding:"0.5rem 1rem",background:C.cream,borderBottom:`1px solid ${C.creamDk}`,
-        display:"flex",alignItems:"center",gap:"0.5rem"}}>
-        <div style={{width:"2px",height:"1rem",background:C.gold,borderRadius:1}}/>
-        <span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.72rem",fontWeight:700,
-          letterSpacing:"0.16em",textTransform:"uppercase",color:C.faint}}>{title}</span>
-      </div>
-      <div style={{padding:"1rem",background:C.white,display:"flex",flexDirection:"column",gap:"0.75rem"}}>
-        {children}
-      </div>
-    </div>
-  );
 
-  const Label = ({text,required=true,hint}) => (
-    <div style={{marginBottom:"0.3rem"}}>
-      <span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.78rem",fontWeight:600,color:C.muted}}>
-        {text}
-      </span>
-      {required&&<span style={{color:C.gold,marginLeft:"0.2rem"}}>*</span>}
-      {hint&&<span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.73rem",color:C.faint,marginLeft:"0.4rem"}}>— {hint}</span>}
-    </div>
-  );
 
-  const ListField = ({listKey,label,hint,placeholder,max,minFilled}) => {
-    const filled = data[listKey].filter(x=>x.trim()).length;
-    return (
-      <div>
-        <Label text={label} hint={hint}/>
-        <div style={{display:"flex",flexDirection:"column",gap:"0.4rem"}}>
-          {data[listKey].map((v,idx)=>(
-            <div key={idx} style={{display:"flex",alignItems:"center",gap:"0.5rem"}}>
-              <input type="text" value={v}
-                onChange={e=>updateItem(listKey,idx,e.target.value)}
-                placeholder={placeholder}
-                style={{...inputBase(),flex:1}}/>
-              {data[listKey].length>1&&(
-                <button onClick={()=>removeItem(listKey,idx)} type="button" style={{
-                  width:"1.5rem",height:"1.5rem",borderRadius:"50%",
-                  background:C.cream,border:`1px solid ${C.creamDk}`,
-                  color:C.faint,cursor:"pointer",fontSize:"0.85rem",
-                  display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,
-                }}>×</button>
-              )}
-            </div>
-          ))}
-        </div>
-        {showVal&&filled<minFilled&&(
-          <div style={{fontSize:"0.72rem",color:C.red,marginTop:"0.3rem"}}>Add at least {minFilled} item{minFilled>1?"s":""}</div>
-        )}
-        {data[listKey].length<max&&(
-          <button onClick={()=>addItem(listKey,max)} type="button" style={{
-            marginTop:"0.4rem",padding:"0.3rem 0.7rem",
-            background:C.ivory,border:`1px dashed ${C.creamDk}`,
-            borderRadius:4,cursor:"pointer",
-            fontFamily:"system-ui,sans-serif",fontSize:"0.78rem",color:C.faint,
-          }}>
-            + Add another
-          </button>
-        )}
-      </div>
-    );
-  };
 
   return (
     <div>
-      <SectionCard title="Business Outcome">
-        <ListField listKey="businessOutcomes" label="What measurable improvement does this point toward?" hint="add up to 4 — include numbers, even rough ones"
-          placeholder="e.g. Reduce manual invoice review time from 45 min/day to under 5 min/day" max={4} minFilled={1}/>
+      <SectionCard title="Business Outcome" helpId="6.business">
+        <ListField data={data} onChange={onChange} showVal={showVal} listKey="businessOutcomes" label="What measurable improvement does this point toward?" hint="add up to 4 — include numbers, even rough ones"
+          placeholder="e.g. Reduce manual invoice review time from 10–15 minutes to under 1 minute per invoice" max={4} minFilled={1}/>
       </SectionCard>
 
-      <SectionCard title="Technical Feasibility">
-        <ListField listKey="technicalFeasibility" label="What must work in the prototype for the demo to be credible?" hint="add up to 4 — specific and testable"
+      <SectionCard title="Technical Feasibility" helpId="6.technical">
+        <ListField data={data} onChange={onChange} showVal={showVal} listKey="technicalFeasibility" label="What must work in the prototype for the demo to be credible?" hint="add up to 4 — specific and testable"
           placeholder="e.g. AI correctly flags at least 4 of 5 planted duplicate invoices" max={4} minFilled={1}/>
       </SectionCard>
 
-      <SectionCard title="Executive Confidence">
-        <ListField listKey="executiveConfidence" label="What would the exec audience need to see to vote yes?" hint="add up to 4"
+      <SectionCard title="Executive Confidence" helpId="6.exec">
+        <ListField data={data} onChange={onChange} showVal={showVal} listKey="executiveConfidence" label="What would the exec audience need to see to vote yes?" hint="add up to 4"
           placeholder="e.g. CFO sees AI explain WHY it flagged an invoice before the analyst touches it" max={4} minFilled={1}/>
       </SectionCard>
     </div>
@@ -1627,87 +869,17 @@ function Step7Form({data, onChange, showVal}) {
     onChange({...data, dataTypes:data.dataTypes.filter((_,i)=>i!==idx)});
   };
 
-  const addItem = (key,max) => {
-    if(data[key].length < max) onChange({...data, [key]:[...data[key],""]});
-  };
-  const updateItem = (key,idx,val) => {
-    const arr=[...data[key]]; arr[idx]=val; onChange({...data,[key]:arr});
-  };
-  const removeItem = (key,idx) => {
-    onChange({...data, [key]:data[key].filter((_,i)=>i!==idx)});
-  };
 
   const req = (k,min=1) => showVal && (data[k]?.trim?.()?.length||0)<min;
 
-  const SectionCard = ({title,children}) => (
-    <div style={{marginBottom:"1.1rem",border:`1px solid ${C.creamDk}`,borderRadius:6,overflow:"hidden"}}>
-      <div style={{padding:"0.5rem 1rem",background:C.cream,borderBottom:`1px solid ${C.creamDk}`,
-        display:"flex",alignItems:"center",gap:"0.5rem"}}>
-        <div style={{width:"2px",height:"1rem",background:C.gold,borderRadius:1}}/>
-        <span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.72rem",fontWeight:700,
-          letterSpacing:"0.16em",textTransform:"uppercase",color:C.faint}}>{title}</span>
-      </div>
-      <div style={{padding:"1rem",background:C.white,display:"flex",flexDirection:"column",gap:"0.75rem"}}>
-        {children}
-      </div>
-    </div>
-  );
 
-  const Label = ({text,required=true,hint}) => (
-    <div style={{marginBottom:"0.3rem"}}>
-      <span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.78rem",fontWeight:600,color:C.muted}}>
-        {text}
-      </span>
-      {required&&<span style={{color:C.gold,marginLeft:"0.2rem"}}>*</span>}
-      {hint&&<span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.73rem",color:C.faint,marginLeft:"0.4rem"}}>— {hint}</span>}
-    </div>
-  );
 
-  const ListField = ({listKey,label,hint,placeholder,max,minFilled=0,required=false}) => {
-    const filled = data[listKey].filter(x=>x.trim()).length;
-    return (
-      <div>
-        <Label text={label} hint={hint} required={required}/>
-        <div style={{display:"flex",flexDirection:"column",gap:"0.4rem"}}>
-          {data[listKey].map((v,idx)=>(
-            <div key={idx} style={{display:"flex",alignItems:"center",gap:"0.5rem"}}>
-              <input type="text" value={v}
-                onChange={e=>updateItem(listKey,idx,e.target.value)}
-                placeholder={placeholder}
-                style={{...inputBase(),flex:1}}/>
-              {data[listKey].length>1&&(
-                <button onClick={()=>removeItem(listKey,idx)} type="button" style={{
-                  width:"1.5rem",height:"1.5rem",borderRadius:"50%",
-                  background:C.cream,border:`1px solid ${C.creamDk}`,
-                  color:C.faint,cursor:"pointer",fontSize:"0.85rem",
-                  display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,
-                }}>×</button>
-              )}
-            </div>
-          ))}
-        </div>
-        {showVal&&minFilled>0&&filled<minFilled&&(
-          <div style={{fontSize:"0.72rem",color:C.red,marginTop:"0.3rem"}}>Add at least {minFilled} item{minFilled>1?"s":""}</div>
-        )}
-        {data[listKey].length<max&&(
-          <button onClick={()=>addItem(listKey,max)} type="button" style={{
-            marginTop:"0.4rem",padding:"0.3rem 0.7rem",
-            background:C.ivory,border:`1px dashed ${C.creamDk}`,
-            borderRadius:4,cursor:"pointer",
-            fontFamily:"system-ui,sans-serif",fontSize:"0.78rem",color:C.faint,
-          }}>
-            + Add another
-          </button>
-        )}
-      </div>
-    );
-  };
 
   const filledTypes = data.dataTypes.filter(t=>t.type.trim()).length;
 
   return (
     <div>
-      <SectionCard title="Data Types Needed">
+      <SectionCard title="Data Types Needed" helpId="7.types">
         <div>
           <Label text="What records does the prototype need?" hint="add up to 5, with volume"/>
           <div style={{display:"flex",flexDirection:"column",gap:"0.4rem"}}>
@@ -1734,8 +906,8 @@ function Step7Form({data, onChange, showVal}) {
               </div>
             ))}
           </div>
-          {showVal&&filledTypes<1&&(
-            <div style={{fontSize:"0.72rem",color:C.red,marginTop:"0.3rem"}}>Add at least 1 data type</div>
+          {showVal&&(filledTypes<1||data.dataTypes.some(t=>t.type.trim()&&!t.volume.trim()))&&(
+            <div style={{fontSize:"0.72rem",color:C.red,marginTop:"0.3rem"}}>Add at least 1 data type, with a rough volume for each</div>
           )}
           {data.dataTypes.length<5&&(
             <button onClick={addDataType} type="button" style={{
@@ -1750,22 +922,22 @@ function Step7Form({data, onChange, showVal}) {
         </div>
       </SectionCard>
 
-      <SectionCard title="Key Characteristics">
-        <ListField listKey="characteristics" label="Formats, ranges, industry terms" hint="add up to 4"
-          placeholder="e.g. Invoice numbers: INV-YYYY-NNNN format, amounts $500–$75,000" max={4}/>
+      <SectionCard title="Key Characteristics" helpId="7.characteristics">
+        <ListField data={data} onChange={onChange} showVal={showVal} listKey="characteristics" label="Formats, ranges, industry terms" hint="add up to 4"
+          placeholder="e.g. Invoice numbers: INV-YYYY-NNNN format, amounts $500–$75,000" max={4} minFilled={1}/>
       </SectionCard>
 
-      <SectionCard title="Sensitive Fields">
-        <ListField listKey="sensitiveFields" label="What must be fabricated?" hint="add up to 4"
-          placeholder="e.g. Vendor bank accounts — fabricate with realistic IBAN format" max={4}/>
+      <SectionCard title="Sensitive Fields" helpId="7.sensitive">
+        <ListField data={data} onChange={onChange} showVal={showVal} listKey="sensitiveFields" label="What must be made up?" hint="add up to 4, or write None"
+          placeholder="e.g. Vendor bank accounts — fabricate with realistic IBAN format" max={4} minFilled={1}/>
       </SectionCard>
 
-      <SectionCard title="Business Rules">
-        <ListField listKey="businessRules" label="What constraints must the data follow?" hint="add up to 4" required={true}
+      <SectionCard title="Business Rules" helpId="7.rules">
+        <ListField data={data} onChange={onChange} showVal={showVal} listKey="businessRules" label="What constraints must the data follow?" hint="add up to 4" 
           placeholder="e.g. Duplicate = same vendor + same amount + within 7 days" max={4} minFilled={1}/>
       </SectionCard>
 
-      <SectionCard title="Demo Plants">
+      <SectionCard title="Demo Plants" helpId="7.plants">
         <div>
           <Label text="What specific records need to exist to show the WOW moment?"/>
           <textarea value={data.demoPlants}
@@ -1789,53 +961,12 @@ function Step8Form({data, onChange, showVal}) {
   const set = (k,v) => onChange({...data,[k]:v});
   const req = (k,min=1) => showVal && (data[k]?.trim?.()?.length||0)<min;
 
-  const SectionCard = ({title,children}) => (
-    <div style={{marginBottom:"1.1rem",border:`1px solid ${C.creamDk}`,borderRadius:6,overflow:"hidden"}}>
-      <div style={{padding:"0.5rem 1rem",background:C.cream,borderBottom:`1px solid ${C.creamDk}`,
-        display:"flex",alignItems:"center",gap:"0.5rem"}}>
-        <div style={{width:"2px",height:"1rem",background:C.gold,borderRadius:1}}/>
-        <span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.72rem",fontWeight:700,
-          letterSpacing:"0.16em",textTransform:"uppercase",color:C.faint}}>{title}</span>
-      </div>
-      <div style={{padding:"1rem",background:C.white,display:"flex",flexDirection:"column",gap:"0.75rem"}}>
-        {children}
-      </div>
-    </div>
-  );
 
-  const Label = ({text,required=true,hint}) => (
-    <div style={{marginBottom:"0.3rem"}}>
-      <span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.78rem",fontWeight:600,color:C.muted}}>
-        {text}
-      </span>
-      {required&&<span style={{color:C.gold,marginLeft:"0.2rem"}}>*</span>}
-      {hint&&<span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.73rem",color:C.faint,marginLeft:"0.4rem"}}>— {hint}</span>}
-    </div>
-  );
 
-  const ChoiceRow = ({k,opts,goodVal}) => (
-    <div style={{display:"flex",gap:"0.45rem",marginTop:"0.15rem",flexWrap:"wrap"}}>
-      {opts.map(opt=>{
-        const sel = data[k]===opt;
-        const isGood = opt===goodVal;
-        return (
-          <button key={opt} onClick={()=>set(k,opt)} type="button" style={{
-            padding:"0.4rem 0.7rem",
-            border:`1px solid ${sel?(isGood?C.green:C.gold):C.creamDk}`,
-            borderRadius:4,
-            background:sel?(isGood?C.greenLt:C.goldBg):C.white,
-            color:sel?(isGood?C.green:C.gold):C.muted,
-            fontFamily:"system-ui,sans-serif",fontSize:"0.78rem",fontWeight:sel?600:400,
-            cursor:"pointer",transition:"all 0.15s",
-          }}>{opt}</button>
-        );
-      })}
-    </div>
-  );
 
   return (
     <div>
-      <SectionCard title="Customer Team">
+      <SectionCard title="Customer Team" helpId="8.customer">
         <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"0.75rem"}}>
           <div>
             <Label text="Business Owner" hint="name / title"/>
@@ -1864,40 +995,38 @@ function Step8Form({data, onChange, showVal}) {
         </div>
         <div>
           <Label text="Confirmed for Day 2 Shark Tank readout?"/>
-          <ChoiceRow k="execAttending" opts={EXEC_ATTEND_OPTS} goodVal="Confirmed"/>
+          <ChoiceRow data={data} set={set} k="execAttending" opts={EXEC_ATTEND_OPTS} goodVal="Confirmed"/>
           {showVal&&!data.execAttending&&<div style={{fontSize:"0.72rem",color:C.red,marginTop:"0.3rem"}}>Required</div>}
         </div>
       </SectionCard>
 
-      <SectionCard title="Oracle Team">
+      <SectionCard title="Oracle Team" helpId="8.oracle">
         <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"0.75rem"}}>
           <div>
-            <Label text="Delivery Lead"/>
+            <Label text="Delivery Lead" required={false} hint="leave blank if you don't know"/>
             <input type="text" value={data.deliveryLead}
               onChange={e=>set("deliveryLead",e.target.value)}
-              placeholder="e.g. Oracle Account Team Lead"
-              style={inputBase(req("deliveryLead"))}/>
-            {req("deliveryLead")&&<div style={{fontSize:"0.72rem",color:C.red,marginTop:"0.25rem"}}>Required</div>}
+              placeholder="Oracle will assign"
+              style={inputBase()}/>
           </div>
           <div>
-            <Label text="Technical Lead"/>
+            <Label text="Technical Lead" required={false} hint="leave blank if you don't know"/>
             <input type="text" value={data.technicalLead}
               onChange={e=>set("technicalLead",e.target.value)}
-              placeholder="e.g. Oracle AI Engineer"
-              style={inputBase(req("technicalLead"))}/>
-            {req("technicalLead")&&<div style={{fontSize:"0.72rem",color:C.red,marginTop:"0.25rem"}}>Required</div>}
+              placeholder="Oracle will assign"
+              style={inputBase()}/>
           </div>
         </div>
         <div>
           <Label text="UX Designer" required={false}/>
-          <ChoiceRow k="uxDesigner" opts={ROLE_STATUS_OPTS} goodVal="Required"/>
+          <ChoiceRow data={data} set={set} k="uxDesigner" opts={ROLE_STATUS_OPTS} goodVal="Required"/>
         </div>
       </SectionCard>
 
-      <SectionCard title="Extended Team">
+      <SectionCard title="Extended Team" helpId="8.extended">
         <div>
           <Label text="University Ambassador" required={false} hint="CAME Outcomes team"/>
-          <ChoiceRow k="universityAmbassador" opts={REQUEST_OPTS} goodVal="Requested"/>
+          <ChoiceRow data={data} set={set} k="universityAmbassador" opts={REQUEST_OPTS} goodVal="Requested"/>
         </div>
         <div>
           <Label text="Partner" required={false}/>
@@ -1908,17 +1037,17 @@ function Step8Form({data, onChange, showVal}) {
         </div>
         <div>
           <Label text="Oracle AI Specialist" required={false}/>
-          <ChoiceRow k="aiSpecialist" opts={REQUEST_OPTS} goodVal="Requested"/>
+          <ChoiceRow data={data} set={set} k="aiSpecialist" opts={REQUEST_OPTS} goodVal="Requested"/>
         </div>
       </SectionCard>
 
-      <SectionCard title="Calendar">
+      <SectionCard title="Calendar" helpId="8.calendar">
         <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"0.75rem"}}>
           <div>
             <Label text="Day 1 (full day)"/>
             <input type="text" value={data.day1Date}
               onChange={e=>set("day1Date",e.target.value)}
-              placeholder="e.g. Jan 14, 2026"
+              placeholder="e.g. Tue, March 9, 2027"
               style={inputBase(req("day1Date"))}/>
             {req("day1Date")&&<div style={{fontSize:"0.72rem",color:C.red,marginTop:"0.25rem"}}>Required</div>}
           </div>
@@ -1926,206 +1055,107 @@ function Step8Form({data, onChange, showVal}) {
             <Label text="Day 2 (full day + exec readout 2pm)"/>
             <input type="text" value={data.day2Date}
               onChange={e=>set("day2Date",e.target.value)}
-              placeholder="e.g. Jan 15, 2026"
+              placeholder="e.g. Wed, March 10, 2027"
               style={inputBase(req("day2Date"))}/>
             {req("day2Date")&&<div style={{fontSize:"0.72rem",color:C.red,marginTop:"0.25rem"}}>Required</div>}
           </div>
         </div>
         <div>
-          <Label text="Exec sponsor Day 2 readout" required={false}/>
-          <ChoiceRow k="calendarConfirmed" opts={EXEC_ATTEND_OPTS} goodVal="Confirmed"/>
+          <Label text="Are the Business Owner and Subject Matter Expert free for both full days?"/>
+          <ChoiceRow data={data} set={set} k="teamAvailability" opts={EXEC_ATTEND_OPTS} goodVal="Confirmed"/>
+          {showVal&&!data.teamAvailability&&<div style={{fontSize:"0.72rem",color:C.red,marginTop:"0.3rem"}}>Required</div>}
         </div>
       </SectionCard>
     </div>
   );
 }
 
-// ── Feedback panel ────────────────────────────────────────────────────────────
-function FeedbackPanel({fb}) {
-  if(!fb) return null;
+// ── What the reviewer checks (same list the server uses) ─────────────────────
+function ReviewChecklist({idx}) {
+  const row = c => <li key={c.id} style={{marginBottom:"0.25rem"}}>{c.text}</li>;
+  const must = CRITERIA[idx].filter(c=>c.required), nice = CRITERIA[idx].filter(c=>!c.required);
   return (
-    <div style={{borderRadius:6,overflow:"hidden",
-      border:`1px solid ${fb.approved?"#b7dfc9":"#f3c5b9"}`,marginBottom:"1.2rem"}}>
-      <div style={{padding:"0.75rem 1.2rem",background:fb.approved?C.greenLt:C.redLt,
-        display:"flex",alignItems:"center",gap:"0.6rem"}}>
-        <div style={{width:8,height:8,borderRadius:"50%",background:fb.approved?C.green:C.red,flexShrink:0}}/>
-        <span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.75rem",fontWeight:700,
-          letterSpacing:"0.12em",textTransform:"uppercase",color:fb.approved?C.green:C.red}}>
-          {fb.approved?"Approved":"Needs Improvement"} — {(fb.quality||"").replace(/_/g," ")}
-        </span>
-      </div>
-      <div style={{padding:"1rem 1.2rem",background:C.white}}>
-        <p style={{fontFamily:"system-ui,sans-serif",fontSize:"0.88rem",color:C.ink,lineHeight:1.65,
-          marginBottom:(fb.issues?.length||fb.suggestions?.length)?"0.9rem":0}}>
-          {fb.summary}
-        </p>
-        {fb.issues?.length>0&&(
-          <div style={{marginBottom:"0.8rem"}}>
-            <div style={{fontFamily:"system-ui,sans-serif",fontSize:"0.7rem",fontWeight:700,
-              letterSpacing:"0.14em",textTransform:"uppercase",color:C.red,marginBottom:"0.4rem"}}>
-              Issues to address
-            </div>
-            {fb.issues.map((x,i)=>(
-              <div key={i} style={{display:"flex",gap:"0.6rem",marginBottom:"0.3rem",
-                paddingLeft:"0.8rem",borderLeft:`2px solid ${C.red}`}}>
-                <span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.83rem",color:C.muted,lineHeight:1.5}}>{x}</span>
-              </div>
-            ))}
-          </div>
-        )}
-        {fb.suggestions?.length>0&&(
-          <div>
-            <div style={{fontFamily:"system-ui,sans-serif",fontSize:"0.7rem",fontWeight:700,
-              letterSpacing:"0.14em",textTransform:"uppercase",color:C.gold,marginBottom:"0.4rem"}}>
-              Suggestions
-            </div>
-            {fb.suggestions.map((x,i)=>(
-              <div key={i} style={{display:"flex",gap:"0.6rem",marginBottom:"0.3rem",
-                paddingLeft:"0.8rem",borderLeft:`2px solid ${C.gold}`}}>
-                <span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.83rem",color:C.muted,lineHeight:1.5}}>{x}</span>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+    <details style={{border:`1px solid ${C.creamDk}`,borderRadius:6,background:C.white,padding:"0.7rem 1.1rem",
+      marginBottom:"1.1rem",fontFamily:"system-ui,sans-serif",fontSize:"0.84rem",lineHeight:1.5,color:C.muted}}>
+      <summary style={{cursor:"pointer",fontWeight:600,color:C.ink}}>How this step gets approved</summary>
+      <p style={{margin:"0.6rem 0 0.4rem"}}>An AI reviewer checks your answers against this list. You're approved when every point is met. If one isn't, you'll see why and what to write.</p>
+      <ul style={{margin:0,paddingLeft:"1.1rem"}}>{must.map(row)}</ul>
+      {nice.length>0&&<>
+        <p style={{margin:"0.6rem 0 0.4rem"}}>Also checked, but won't hold you up:</p>
+        <ul style={{margin:0,paddingLeft:"1.1rem"}}>{nice.map(row)}</ul>
+      </>}
+    </details>
+  );
+}
+
+const Notice = ({children}) => (
+  <div style={{background:C.goldBg,border:`1px solid ${C.goldLt}`,borderRadius:5,padding:"0.7rem 1rem",marginBottom:"1.2rem",
+    fontFamily:"system-ui,sans-serif",fontSize:"0.84rem",lineHeight:1.5,color:C.ink}}>{children}</div>
+);
+
+// ── Suggested wording the customer can drop into the form ─────────────────────
+function Rewrite({rw, form, onSetField}) {
+  const [before,setBefore] = useState(null); // the customer's own text, kept for Undo
+  const current = getAt(form,rw.path);
+  const used = before!==null && current===rw.text;
+  if(typeof current!=="string") return null; // that line has since been removed
+  return (
+    <div style={{border:`1px solid ${C.goldLt}`,borderRadius:5,padding:"0.75rem 0.95rem",marginTop:"0.5rem",background:C.ivory}}>
+      <div style={{fontSize:"0.76rem",fontWeight:600,color:C.muted,marginBottom:"0.25rem"}}>{rw.label}</div>
+      <div style={{fontSize:"0.87rem",lineHeight:1.6,color:C.ink,whiteSpace:"pre-wrap"}}>{rw.text}</div>
+      <button type="button" onClick={()=>{ if(used){onSetField(rw.path,before);setBefore(null);} else {setBefore(current);onSetField(rw.path,rw.text);} }}
+        style={{marginTop:"0.6rem",background:used?C.white:C.darkest,color:used?C.ink:C.ivory,border:`1px solid ${used?C.creamDk:C.darkest}`,
+          padding:"0.38rem 0.85rem",borderRadius:4,cursor:"pointer",fontFamily:"inherit",fontSize:"0.79rem"}}>
+        {used?"Undo, keep my wording":"Use this wording"}
+      </button>
+      {used&&<span style={{marginLeft:"0.7rem",fontSize:"0.79rem",color:C.green}}>Added to the form above.</span>}
     </div>
   );
 }
 
-// ── Help panel (steps 2-8) ────────────────────────────────────────────────────
-function HelpPanel({step, onUseTemplate}) {
-  const [tab, setTab] = useState("guide");
-  const tabs = [{id:"guide",label:"📋 Guide"},{id:"template",label:"✏️ Template"},{id:"examples",label:"💡 Examples"},{id:"video",label:"🎬 Tutorial"}];
+// ── Feedback panel ────────────────────────────────────────────────────────────
+function FeedbackPanel({fb, stale, form, onSetField}) {
+  if(!fb) return null;
+  const must = fb.criteria.filter(c=>c.required);
+  const todo = must.filter(c=>c.status!=="met"), met = fb.criteria.filter(c=>c.status==="met");
+  const nice = fb.criteria.filter(c=>!c.required&&c.status!=="met");
+  const tone = fb.approved ? C.green : C.red;
+  const head = (text,color) => <div style={{fontSize:"0.8rem",fontWeight:700,color,margin:"1.1rem 0 0.5rem"}}>{text}</div>;
+  const item = (c,color) => (
+    <div key={c.id} style={{paddingLeft:"0.85rem",borderLeft:`2px solid ${color}`,marginBottom:"0.8rem",fontSize:"0.86rem",lineHeight:1.55}}>
+      <div style={{fontWeight:600,color:C.ink}}>{c.text}</div>
+      {c.why&&<div style={{color:C.muted,marginTop:"0.15rem"}}>{c.why}</div>}
+      {c.fix&&<div style={{color:C.ink,marginTop:"0.15rem"}}><strong>Try this:</strong> {c.fix}</div>}
+    </div>
+  );
   return (
-    <div style={{border:`1px solid ${C.creamDk}`,borderRadius:6,overflow:"hidden",marginBottom:"1.2rem"}}>
-      <div style={{display:"flex",background:C.cream,borderBottom:`1px solid ${C.creamDk}`}}>
-        {tabs.map(t=>(
-          <button key={t.id} onClick={()=>setTab(t.id)} style={{
-            flex:1,padding:"0.5rem 0.4rem",border:"none",
-            background:tab===t.id?C.ivory:"transparent",
-            borderBottom:tab===t.id?`2px solid ${C.gold}`:"2px solid transparent",
-            color:tab===t.id?C.ink:C.faint,
-            fontFamily:"system-ui,sans-serif",fontSize:"0.73rem",fontWeight:tab===t.id?600:400,
-            cursor:"pointer",transition:"all 0.15s",
-          }}>{t.label}</button>
-        ))}
+    <div style={{borderRadius:6,overflow:"hidden",border:`1px solid ${fb.approved?"#b7dfc9":"#f3c5b9"}`,marginBottom:"1.2rem",fontFamily:"system-ui,sans-serif"}}>
+      <div style={{padding:"0.75rem 1.2rem",background:fb.approved?C.greenLt:C.redLt,fontSize:"0.9rem",fontWeight:700,color:tone}}>
+        {fb.approved?"Approved":"Not ready yet"}{must.length>0&&`: ${must.length-todo.length} of ${must.length} points met`}
       </div>
-      <div style={{padding:"1rem 1.2rem",background:C.ivory}}>
-        {tab==="guide"&&(
-          <div>
-            <div style={{fontFamily:"Georgia,serif",fontSize:"0.87rem",fontStyle:"italic",
-              color:C.gold,borderLeft:`2px solid ${C.gold}`,paddingLeft:"0.8rem",
-              marginBottom:"0.9rem",lineHeight:1.55}}>
-              "{step.principle}"
-            </div>
-            <p style={{fontFamily:"system-ui,sans-serif",fontSize:"0.84rem",color:C.muted,lineHeight:1.6,marginBottom:"0.9rem"}}>
-              {step.description}
-            </p>
-            <div style={{fontFamily:"system-ui,sans-serif",fontSize:"0.7rem",fontWeight:700,
-              letterSpacing:"0.14em",textTransform:"uppercase",color:C.faint,marginBottom:"0.5rem"}}>
-              Criteria for approval
-            </div>
-            {step.criteria.map((c,i)=>(
-              <div key={i} style={{display:"flex",gap:"0.6rem",marginBottom:"0.35rem"}}>
-                <span style={{color:C.gold,fontWeight:700,flexShrink:0,fontSize:"0.8rem"}}>✓</span>
-                <span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.83rem",color:C.muted,lineHeight:1.45}}>{c}</span>
-              </div>
-            ))}
-            {step.tips&&<>
-              <div style={{fontFamily:"system-ui,sans-serif",fontSize:"0.7rem",fontWeight:700,
-                letterSpacing:"0.14em",textTransform:"uppercase",color:C.faint,marginTop:"0.9rem",marginBottom:"0.5rem"}}>
-                Practical tips
-              </div>
-              {step.tips.map((t,i)=>(
-                <div key={i} style={{display:"flex",gap:"0.6rem",marginBottom:"0.3rem"}}>
-                  <span style={{color:C.faint,flexShrink:0,fontSize:"0.8rem"}}>→</span>
-                  <span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.83rem",color:C.muted,lineHeight:1.45}}>{t}</span>
-                </div>
-              ))}
-            </>}
-          </div>
-        )}
-        {tab==="template"&&(
-          <div>
-            <div style={{fontFamily:"system-ui,sans-serif",fontSize:"0.7rem",fontWeight:700,
-              letterSpacing:"0.14em",textTransform:"uppercase",color:C.faint,marginBottom:"0.5rem"}}>
-              Starter template
-            </div>
-            <pre style={{fontFamily:"'Courier New',monospace",fontSize:"0.79rem",color:C.muted,
-              background:C.cream,padding:"0.9rem",borderRadius:4,border:`1px solid ${C.creamDk}`,
-              whiteSpace:"pre-wrap",wordBreak:"break-word",marginBottom:"0.8rem",lineHeight:1.6}}>
-              {step.template}
-            </pre>
-            <button onClick={()=>onUseTemplate(step.template)} style={{
-              background:C.darkest,color:C.ivory,border:"none",
-              padding:"0.48rem 1rem",borderRadius:4,cursor:"pointer",
-              fontFamily:"system-ui,sans-serif",fontSize:"0.82rem",fontWeight:500}}>
-              Use this template →
-            </button>
-          </div>
-        )}
-        {tab==="examples"&&(
-          <div>
-            <div style={{marginBottom:"1rem"}}>
-              <div style={{display:"flex",alignItems:"center",gap:"0.5rem",marginBottom:"0.5rem"}}>
-                <div style={{width:8,height:8,borderRadius:"50%",background:C.green}}/>
-                <span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.7rem",fontWeight:700,
-                  letterSpacing:"0.14em",textTransform:"uppercase",color:C.green}}>Good example</span>
-              </div>
-              <pre style={{fontFamily:"'Courier New',monospace",fontSize:"0.78rem",color:C.muted,
-                background:C.greenLt,padding:"0.9rem",borderRadius:4,border:"1px solid #b7dfc9",
-                whiteSpace:"pre-wrap",wordBreak:"break-word",lineHeight:1.55}}>
-                {step.goodExample}
-              </pre>
-            </div>
-            <div>
-              <div style={{display:"flex",alignItems:"center",gap:"0.5rem",marginBottom:"0.5rem"}}>
-                <div style={{width:8,height:8,borderRadius:"50%",background:C.red}}/>
-                <span style={{fontFamily:"system-ui,sans-serif",fontSize:"0.7rem",fontWeight:700,
-                  letterSpacing:"0.14em",textTransform:"uppercase",color:C.red}}>Too vague — needs improvement</span>
-              </div>
-              <pre style={{fontFamily:"'Courier New',monospace",fontSize:"0.78rem",color:C.muted,
-                background:C.redLt,padding:"0.9rem",borderRadius:4,border:"1px solid #f3c5b9",
-                whiteSpace:"pre-wrap",wordBreak:"break-word",lineHeight:1.55}}>
-                {step.badExample}
-              </pre>
-            </div>
-          </div>
-        )}
-        {tab==="video"&&(
-          <div>
-            <div style={{fontFamily:"system-ui,sans-serif",fontSize:"0.7rem",fontWeight:700,
-              letterSpacing:"0.14em",textTransform:"uppercase",color:C.faint,marginBottom:"0.6rem"}}>
-              Video tutorial
-            </div>
-            <div style={{background:C.darkest,borderRadius:6,overflow:"hidden",aspectRatio:"16/9",
-              display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",
-              gap:"0.8rem",border:`1px solid ${C.darkMid}`,marginBottom:"0.8rem"}}>
-              <div style={{width:52,height:52,borderRadius:"50%",
-                background:"rgba(184,147,90,0.15)",border:`2px solid ${C.gold}`,
-                display:"flex",alignItems:"center",justifyContent:"center",fontSize:"1.5rem"}}>▶</div>
-              <div style={{fontFamily:"Georgia,serif",fontSize:"0.9rem",fontStyle:"italic",
-                color:C.ivory,textAlign:"center",padding:"0 2rem"}}>{step.videoTitle}</div>
-              <div style={{fontFamily:"system-ui,sans-serif",fontSize:"0.73rem",color:C.slate3}}>
-                Tutorial in production
-              </div>
-            </div>
-            <a href={`https://www.youtube.com/results?search_query=${encodeURIComponent(step.videoSearch)}`}
-              target="_blank" rel="noopener noreferrer"
-              style={{color:C.gold,fontFamily:"system-ui,sans-serif",fontSize:"0.82rem",fontWeight:500,
-                textDecoration:"none",borderBottom:`1px solid ${C.goldLt}`,paddingBottom:2}}>
-              Search Oracle content: "{step.videoSearch}" ↗
-            </a>
-          </div>
-        )}
+      <div style={{padding:"1rem 1.2rem",background:C.white}}>
+        {stale&&<div style={{fontSize:"0.82rem",color:C.goldDk,fontWeight:600,marginBottom:"0.6rem"}}>You've changed your answers since this review. Select "Review again" when you're ready.</div>}
+        <p style={{fontSize:"0.89rem",color:C.ink,lineHeight:1.65,margin:0}}>{fb.summary}</p>
+        {todo.length>0&&<>{head("Fix these to get approved",C.red)}{todo.map(c=>item(c,C.red))}</>}
+        {fb.rewrites.length>0&&<>
+          {head("Suggested wording",C.goldDk)}
+          <div style={{fontSize:"0.82rem",color:C.muted,lineHeight:1.5}}>Replace anything in [square brackets] with your own details.</div>
+          {fb.rewrites.map(r=><Rewrite key={r.path} rw={r} form={form} onSetField={onSetField}/>)}
+        </>}
+        {nice.length>0&&<>{head("Optional: make it stronger",C.goldDk)}{nice.map(c=>item(c,C.goldLt))}</>}
+        {met.length>0&&<>
+          {head("What's working",C.green)}
+          {met.map(c=><div key={c.id} style={{fontSize:"0.84rem",lineHeight:1.5,color:C.muted,marginBottom:"0.3rem"}}><span style={{color:C.green,fontWeight:700}}>✓</span> {c.text}</div>)}
+        </>}
       </div>
     </div>
   );
 }
 
 // ── Sprint Brief ──────────────────────────────────────────────────────────────
-function SprintBrief({stepContent, stepStatus, onBack}) {
+function SprintBrief({forms, stepStatus, onBack}) {
   const [copied,setCopied] = useState(false);
+  const stepContent = forms.map((f,i)=>assembleStep(i,f));
   const brief = STEPS.map((s,i)=>`${s.id}. ${s.name.toUpperCase()}\n${"─".repeat(40)}\n${stepContent[i]||"(not completed)"}\n`).join("\n");
   const copy = ()=>{navigator.clipboard.writeText(brief).then(()=>{setCopied(true);setTimeout(()=>setCopied(false),2000);});};
   return (
@@ -2180,223 +1210,114 @@ const Spinner = ()=>(
     borderRadius:"50%",animation:"spin 0.7s linear infinite"}}/>
 );
 
+const STEP_FORMS = [Step1Form,Step2Form,Step3Form,Step4Form,Step5Form,Step6Form,Step7Form,Step8Form];
+
 // ── Main app ──────────────────────────────────────────────────────────────────
 export default function IdeationJourney() {
-  const [currentStep,  setCurrentStep]  = useState(0);
-  const [stepContent,  setStepContent]  = useState(Array(8).fill(""));
-  const [stepStatus,   setStepStatus]   = useState(Array(8).fill("active"));
-  const [stepFeedback, setStepFeedback] = useState(Array(8).fill(null));
+  const [saved] = useState(loadSaved);
+  const [currentStep,  setCurrentStep]  = useState(saved.currentStep);
+  const [forms,        setForms]        = useState(saved.forms);
+  const [stepStatus,   setStepStatus]   = useState(saved.status);
+  const [stepFeedback, setStepFeedback] = useState(saved.feedback);
+  const [reviewed,     setReviewed]     = useState(saved.reviewed); // the exact answers each review looked at
+  const [story,        setStory]        = useState(saved.story);
+  const [saveFailed,   setSaveFailed]   = useState(false);
   const [isReviewing,  setIsReviewing]  = useState(false);
+  const [reviewError,  setReviewError]  = useState("");
   const [adminMode,    setAdminMode]    = useState(false);
   const [showAdminModal,setShowAdminModal]=useState(false);
   const [adminPin,     setAdminPin]     = useState("");
   const [pinError,     setPinError]     = useState(false);
   const [showBrief,    setShowBrief]    = useState(false);
-  const [showVal,      setShowVal]      = useState(false); // validation highlights on step 1
+  const [showVal,      setShowVal]      = useState(false); // red highlights on empty required fields
 
-  // Step 1 structured form state
-  const [step1, setStep1] = useState({
-    companyName:"", useCaseTitle:"", businessArea:"",
-    problemStatement:"", affectedRole:"", frequency:"",
-    currentWorkaround:"", businessImpact:[], estimatedImpact:"",
-  });
+  useEffect(()=>{
+    try {
+      localStorage.setItem(SAVE_KEY,JSON.stringify({forms,status:stepStatus,feedback:stepFeedback,reviewed,currentStep,story}));
+      setSaveFailed(false);
+    } catch { setSaveFailed(true); }
+  },[forms,stepStatus,stepFeedback,reviewed,currentStep,story]);
 
-  // Step 2 structured form state
-  const [step2, setStep2] = useState({
-    jobTitle:"", department:"", proficiency:"",
-    primaryResponsibility:"", dailyTasks:[""], toolsUsed:"",
-    specificPain:"", painCost:"",
-    problemConnection:"", sprintParticipation:"", sprintRole:"",
-  });
-
-  // Step 3 structured form state
-  const [step3, setStep3] = useState({
-    workflowSteps:[{action:"",system:""}], painPoints:[""],
-    aiIntervention:"", toBeState:"",
-  });
-
-  // Step 4 structured form state
-  const [step4, setStep4] = useState({
-    scenarios:[{given:"",when:"",then:"",wow:""}],
-  });
-
-  // Step 5 structured form state
-  const [step5, setStep5] = useState({
-    inScope:[""], outOfScope:[""], fidelityNote:"",
-  });
-
-  // Step 6 structured form state
-  const [step6, setStep6] = useState({
-    businessOutcomes:[""], technicalFeasibility:[""], executiveConfidence:[""],
-  });
-
-  // Step 7 structured form state
-  const [step7, setStep7] = useState({
-    dataTypes:[{type:"",volume:""}], characteristics:[""],
-    sensitiveFields:[""], businessRules:[""], demoPlants:"",
-  });
-
-  // Step 8 structured form state
-  const [step8, setStep8] = useState({
-    businessOwner:"", sme:"", execSponsor:"", execAttending:"",
-    deliveryLead:"", technicalLead:"", uxDesigner:"",
-    universityAmbassador:"", partner:"", aiSpecialist:"",
-    day1Date:"", day2Date:"", calendarConfirmed:"",
-  });
-
+  const feedbackRef = useRef(null);
   const mainRef = useRef(null);
 
   useEffect(()=>{
     const s=document.createElement("style");
     s.textContent=`
       @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Inter:wght@400;500;600&display=swap');
+      body{margin:0;}
+      @media (max-width:760px){
+        .ij-body{flex-direction:column;}
+        .ij-side{width:100%!important;flex-direction:row!important;overflow-x:auto;}
+        .ij-side>*{flex:0 0 auto;max-width:210px;}
+        .ij-main{padding:1.2rem 1rem!important;}
+        .ij-main [style*="1fr 1fr"]{grid-template-columns:1fr!important;}
+      }
+      .help-btn{width:24px;height:24px;border-radius:50%;border:1.5px solid #B8935A;font:700 13px/1 system-ui,sans-serif;cursor:pointer;padding:0;flex-shrink:0;vertical-align:middle;}
+      .help-btn:hover{box-shadow:0 0 0 3px rgba(184,147,90,0.25);}
+      button:focus-visible,summary:focus-visible{outline:2px solid #7D5F33;outline-offset:2px;}
       @keyframes spin{to{transform:rotate(360deg);}}
       @keyframes fadeIn{from{opacity:0;transform:translateY(5px);}to{opacity:1;transform:translateY(0);}}
       textarea:focus,input:focus,select:focus{outline:none;border-color:#B8935A!important;box-shadow:0 0 0 2px rgba(184,147,90,0.15)!important;}
     `;
     document.head.appendChild(s);
+    return ()=>s.remove();
   },[]);
 
   useEffect(()=>{if(mainRef.current)mainRef.current.scrollTop=0;},[currentStep]);
 
+  const put = (setter,idx,val) => setter(prev=>prev.map((x,i)=>i===idx?val:x));
+  const setForm = (idx,data) => put(setForms,idx,data);
+
+  // An approval only covers the answers that were reviewed. Edit them and the step
+  // needs another review; undo the edit and the approval comes back.
+  const isStale  = idx => reviewed[idx]!==null && reviewed[idx]!==JSON.stringify(forms[idx]);
+  const statuses = stepStatus.map((s,i)=>s==="approved"&&isStale(i)?"changed":s);
+  const finished = s => s==="approved"||s==="overridden";
+
   const step     = STEPS[currentStep];
-  const content  = stepContent[currentStep];
-  const status   = stepStatus[currentStep];
+  const StepForm = STEP_FORMS[currentStep];
+  const step1    = forms[0];
+  const status   = statuses[currentStep];
   const feedback = stepFeedback[currentStep];
+  const formComplete = isStepComplete(currentStep,forms[currentStep]);
+  const isDone   = finished(status);
+  const allDone  = statuses.every(finished);
 
-  // Step 1 validation
-  const step1Complete = Boolean(
-    step1.companyName.trim() && step1.useCaseTitle.trim() &&
-    step1.businessArea && step1.problemStatement.trim().length >= 20 &&
-    step1.affectedRole.trim() && step1.frequency &&
-    step1.businessImpact.length > 0
-  );
-
-  // Step 2 validation
-  const step2Complete = Boolean(
-    step2.jobTitle.trim() && step2.department.trim() &&
-    step2.proficiency && step2.primaryResponsibility.trim() &&
-    step2.dailyTasks.filter(t=>t.trim()).length > 0 &&
-    step2.specificPain.trim().length >= 30 &&
-    step2.problemConnection.trim().length >= 20 &&
-    step2.sprintParticipation
-  );
-
-  // Step 3 validation
-  const step3Complete = Boolean(
-    step3.workflowSteps.filter(s=>s.action.trim()).length >= 2 &&
-    step3.painPoints.filter(p=>p.trim()).length >= 1 &&
-    step3.aiIntervention.trim().length >= 20 &&
-    step3.toBeState.trim().length >= 20
-  );
-
-  // Step 4 validation
-  const step4Complete = Boolean(
-    step4.scenarios[0] &&
-    step4.scenarios[0].given.trim().length >= 15 &&
-    step4.scenarios[0].when.trim().length >= 10 &&
-    step4.scenarios[0].then.trim().length >= 15 &&
-    step4.scenarios[0].wow.trim().length >= 20
-  );
-
-  // Step 5 validation
-  const step5Complete = Boolean(
-    step5.inScope.filter(x=>x.trim()).length >= 2 &&
-    step5.outOfScope.filter(x=>x.trim()).length >= 2
-  );
-
-  // Step 6 validation
-  const step6Complete = Boolean(
-    step6.businessOutcomes.filter(x=>x.trim()).length >= 1 &&
-    step6.technicalFeasibility.filter(x=>x.trim()).length >= 1 &&
-    step6.executiveConfidence.filter(x=>x.trim()).length >= 1
-  );
-
-  // Step 7 validation
-  const step7Complete = Boolean(
-    step7.dataTypes.filter(d=>d.type.trim()).length >= 1 &&
-    step7.businessRules.filter(x=>x.trim()).length >= 1 &&
-    step7.demoPlants.trim().length >= 20
-  );
-
-  // Step 8 validation
-  const step8Complete = Boolean(
-    step8.businessOwner.trim() && step8.sme.trim() &&
-    step8.execSponsor.trim() && step8.execAttending &&
-    step8.deliveryLead.trim() && step8.technicalLead.trim() &&
-    step8.day1Date.trim() && step8.day2Date.trim()
-  );
-
-  const completeness  = [step1Complete,step2Complete,step3Complete,step4Complete,step5Complete,step6Complete,step7Complete,step8Complete];
-  const isFormStep    = true;
-  const formComplete  = completeness[currentStep];
-  const canReview     = !isReviewing && formComplete;
-  const isDone        = status==="approved"||status==="overridden";
-  const allDone       = stepStatus.every(s=>s==="approved"||s==="overridden");
-
-  const stepCtx = {
-    companyName:step1.companyName, useCaseTitle:step1.useCaseTitle,
-    problemStatement:step1.problemStatement, persona:step2.jobTitle,
-  };
-
-  const buildPromptForStep = idx => {
-    switch(idx){
-      case 0: return buildStep1Prompt(step1);
-      case 1: return buildStep2Prompt(step2, step1);
-      case 2: return buildStep3Prompt(step3, stepCtx);
-      case 3: return buildStep4Prompt(step4, stepCtx);
-      case 4: return buildStep5Prompt(step5, stepCtx);
-      case 5: return buildStep6Prompt(step6, stepCtx);
-      case 6: return buildStep7Prompt(step7, stepCtx);
-      case 7: return buildStep8Prompt(step8, stepCtx);
-      default: return "";
-    }
-  };
-
-  const assembleStepAt = idx => {
-    switch(idx){
-      case 0: return assembleStep1(step1);
-      case 1: return assembleStep2(step2);
-      case 2: return assembleStep3(step3);
-      case 3: return assembleStep4(step4);
-      case 4: return assembleStep5(step5);
-      case 5: return assembleStep6(step6);
-      case 6: return assembleStep7(step7);
-      case 7: return assembleStep8(step8);
-      default: return "";
-    }
-  };
+  const goToStep = idx => { setCurrentStep(idx); setShowVal(false); setReviewError(""); };
 
   const handleReview = async () => {
+    if(isReviewing) return;
+    setReviewError("");
     if(!formComplete){ setShowVal(true); return; }
-    if(!canReview) return;
     setShowVal(false);
     setIsReviewing(true);
-    const s=[...stepStatus]; s[currentStep]="reviewing"; setStepStatus(s);
-
-    const prompt = buildPromptForStep(currentStep);
-    const result = await reviewWithAI(prompt);
-
-    // Store assembled readable string in stepContent for Sprint Brief
-    const c=[...stepContent]; c[currentStep]=assembleStepAt(currentStep); setStepContent(c);
-
-    const s2=[...stepStatus]; s2[currentStep]=result.approved?"approved":"needs_work"; setStepStatus(s2);
-    const fb=[...stepFeedback]; fb[currentStep]=result; setStepFeedback(fb);
+    const idx = currentStep, previous = stepStatus[idx], snapshot = JSON.stringify(forms[idx]);
+    put(setStepStatus,idx,"reviewing");
+    const result = await reviewWithAI(idx,forms);
     setIsReviewing(false);
-  };
-
-  const handleContinue = () => {
-    if(currentStep>=7) return;
-    setCurrentStep(currentStep+1);
+    if(result.error){ // a connection problem is not a verdict, so leave the step as it was
+      put(setStepStatus,idx,previous);
+      setReviewError(result.error);
+      return;
+    }
+    put(setStepStatus,idx,result.approved?"approved":"needs_work");
+    put(setStepFeedback,idx,result);
+    put(setReviewed,idx,snapshot);
+    setTimeout(()=>feedbackRef.current?.scrollIntoView({behavior:"smooth",block:"nearest"}),50);
   };
 
   const handleOverride = () => {
-    const s=[...stepStatus]; s[currentStep]="overridden";
-    setStepStatus(s);
-    const c=[...stepContent]; c[currentStep]=assembleStepAt(currentStep)||"(Admin override)"; setStepContent(c);
-    const fb=[...stepFeedback];
-    fb[currentStep]={approved:true,quality:"override",summary:"Marked complete by admin override.",issues:[],suggestions:[]};
-    setStepFeedback(fb);
+    put(setStepStatus,currentStep,"overridden");
+    put(setReviewed,currentStep,null);
+    put(setStepFeedback,currentStep,{approved:true,summary:"Marked complete by admin override.",criteria:[],rewrites:[]});
+  };
+
+  const startOver = () => {
+    if(isReviewing) return;
+    if(!window.confirm("Clear every answer in all eight steps and start over? This can't be undone.")) return;
+    setForms(emptyForms()); setStepStatus(Array(8).fill("active")); setStepFeedback(Array(8).fill(null));
+    setReviewed(Array(8).fill(null)); setStory(null); goToStep(0);
   };
 
   const handleAdminLogin = () => {
@@ -2404,20 +1325,18 @@ export default function IdeationJourney() {
     else{setPinError(true);setAdminPin("");}
   };
 
-  const navigateToStep = idx => { setCurrentStep(idx); };
-  const updateContent  = val => { const c=[...stepContent];c[currentStep]=val;setStepContent(c); };
-  const useTemplate    = tmpl => { if(!isDone) updateContent(tmpl); };
-
   const statusMeta = {
-    approved:{text:"✓ Approved",color:C.green},
+    approved:{text:"✓ Approved",color:"#7FC8A2"},
+    changed:{text:"✎ Changed, review again",color:C.goldLt},
     overridden:{text:"⚡ Override",color:C.goldLt},
-    needs_work:{text:"⚑ Needs work",color:C.red},
+    needs_work:{text:"⚑ Needs work",color:"#F0907E"},
     reviewing:{text:"● Reviewing…",color:C.slate3},
   };
 
-  if(showBrief) return <SprintBrief stepContent={stepContent} stepStatus={stepStatus} onBack={()=>setShowBrief(false)}/>;
+  if(showBrief) return <SprintBrief forms={forms} stepStatus={stepStatus} onBack={()=>setShowBrief(false)}/>;
 
   return (
+    <StoryContext.Provider value={{story:story||storyForArea(step1.businessArea),setStory}}>
     <div style={{display:"flex",flexDirection:"column",height:"100vh",background:C.ivory,fontFamily:"system-ui,sans-serif"}}>
 
       {/* Admin modal */}
@@ -2471,28 +1390,28 @@ export default function IdeationJourney() {
       </header>
 
       {/* Body */}
-      <div style={{display:"flex",flex:1,overflow:"hidden"}}>
+      <div className="ij-body" style={{display:"flex",flex:1,overflow:"hidden"}}>
 
         {/* Sidebar */}
-        <aside style={{width:220,background:C.dark,display:"flex",flexDirection:"column",flexShrink:0,overflowY:"auto",borderRight:"1px solid rgba(255,255,255,0.04)"}}>
+        <aside className="ij-side" style={{width:220,background:C.dark,display:"flex",flexDirection:"column",flexShrink:0,overflowY:"auto",borderRight:"1px solid rgba(255,255,255,0.04)"}}>
           <div style={{padding:"1rem 1.3rem",borderBottom:"1px solid rgba(255,255,255,0.05)"}}>
             <div style={{fontFamily:"system-ui,sans-serif",fontSize:"0.66rem",fontWeight:600,letterSpacing:"0.15em",textTransform:"uppercase",color:C.slate3,marginBottom:"0.5rem"}}>Progress</div>
             <div style={{background:"rgba(255,255,255,0.07)",borderRadius:2,height:3}}>
               <div style={{background:C.gold,height:"100%",borderRadius:2,
-                width:`${(stepStatus.filter(s=>s==="approved"||s==="overridden").length/8)*100}%`,
+                width:`${(statuses.filter(finished).length/8)*100}%`,
                 transition:"width 0.4s ease"}}/>
             </div>
             <div style={{fontFamily:"system-ui,sans-serif",fontSize:"0.7rem",color:C.slate3,marginTop:"0.35rem"}}>
-              {stepStatus.filter(s=>s==="approved"||s==="overridden").length} of 8 complete
+              {statuses.filter(finished).length} of 8 complete
             </div>
           </div>
           {STEPS.map((s,idx)=>{
-            const st=stepStatus[idx],isActive=idx===currentStep,isLocked=st==="locked";
-            const meta = (st==="active"||st==="locked")
+            const st=statuses[idx],isActive=idx===currentStep;
+            const meta = st==="active"
               ? {text: isActive ? "In progress" : "Not started", color:C.slate3}
               : statusMeta[st] || {text:"Not started",color:C.slate3};
             return (
-              <div key={s.id} onClick={()=>navigateToStep(idx)} style={{
+              <div key={s.id} onClick={()=>goToStep(idx)} style={{
                 padding:"0.85rem 1.3rem",display:"flex",alignItems:"flex-start",gap:"0.7rem",
                 borderLeft:isActive?`3px solid ${C.gold}`:"3px solid transparent",
                 background:isActive?"rgba(184,147,90,0.09)":"transparent",
@@ -2509,10 +1428,15 @@ export default function IdeationJourney() {
               </div>
             );
           })}
+          <div style={{padding:"1rem 1.3rem",marginTop:"auto",fontFamily:"system-ui,sans-serif",fontSize:"0.72rem",lineHeight:1.5,color:C.slate3}}>
+            {saveFailed?"This browser isn't saving your answers. Keep this tab open until you finish.":"Your answers are saved in this browser on this computer."}
+            <button type="button" onClick={startOver} style={{display:"block",marginTop:"0.5rem",padding:0,background:"none",border:"none",
+              color:C.goldLt,textDecoration:"underline",cursor:"pointer",fontFamily:"inherit",fontSize:"0.72rem"}}>Clear and start over</button>
+          </div>
         </aside>
 
         {/* Main content */}
-        <main ref={mainRef} style={{flex:1,overflowY:"auto",padding:"2rem 2.8rem",maxWidth:860}}>
+        <main ref={mainRef} className="ij-main" style={{flex:1,overflowY:"auto",padding:"2rem 2.8rem",maxWidth:860}}>
 
           {/* Step header */}
           <div style={{marginBottom:"1.4rem"}}>
@@ -2531,7 +1455,7 @@ export default function IdeationJourney() {
           {/* Status banner */}
           {isDone&&(
             <div style={{background:status==="overridden"?C.goldBg:C.greenLt,border:`1px solid ${status==="overridden"?C.goldLt:"#b7dfc9"}`,borderRadius:5,padding:"0.65rem 1rem",display:"flex",alignItems:"center",gap:"0.55rem",marginBottom:"1.1rem",fontFamily:"system-ui,sans-serif",fontSize:"0.8rem",color:status==="overridden"?C.gold:C.green,fontWeight:600}}>
-              {status==="overridden"?"⚡ Admin override applied — marked complete.":"✓ Approved. You can still edit and re-review."}
+              {status==="overridden"?"⚡ Admin override applied — marked complete.":"✓ Approved. If you change your answers, this step will need another review."}
             </div>
           )}
 
@@ -2546,30 +1470,21 @@ export default function IdeationJourney() {
               {step.description}
             </p>
           </div>
-          {currentStep===0 && <Step1Form data={step1} onChange={setStep1} showVal={showVal}/>}
-          {currentStep===1 && <Step2Form data={step2} onChange={setStep2} showVal={showVal}/>}
-          {currentStep===2 && <Step3Form data={step3} onChange={setStep3} showVal={showVal}/>}
-          {currentStep===3 && <Step4Form data={step4} onChange={setStep4} showVal={showVal}/>}
-          {currentStep===4 && <Step5Form data={step5} onChange={setStep5} showVal={showVal}/>}
-          {currentStep===5 && <Step6Form data={step6} onChange={setStep6} showVal={showVal}/>}
-          {currentStep===6 && <Step7Form data={step7} onChange={setStep7} showVal={showVal}/>}
-          {currentStep===7 && <Step8Form data={step8} onChange={setStep8} showVal={showVal}/>}
+          <ReviewChecklist idx={currentStep}/>
+          <StepForm key={currentStep} data={forms[currentStep]} onChange={d=>setForm(currentStep,d)} showVal={showVal}/>
 
           {/* Action buttons */}
           <div style={{display:"flex",gap:"0.7rem",alignItems:"center",flexWrap:"wrap",marginBottom:"1.4rem"}}>
-            {(status==="active"||status==="needs_work"||isDone)&&(
-              <button onClick={handleReview} disabled={!isFormStep&&!canReview} style={{
-                background:(isFormStep||canReview)?C.darkest:C.creamDk,
-                color:(isFormStep||canReview)?C.ivory:C.faint,
-                border:"none",padding:"0.62rem 1.4rem",borderRadius:4,
-                cursor:(isFormStep||canReview)?"pointer":"not-allowed",
-                fontFamily:"system-ui,sans-serif",fontSize:"0.86rem",fontWeight:500,
-                display:"flex",alignItems:"center",gap:"0.45rem",transition:"background 0.15s"}}>
-                {isReviewing?<><Spinner/> Reviewing…</>:feedback?"Re-review with AI":"Review with AI"}
-              </button>
-            )}
+            <button onClick={handleReview} disabled={isReviewing} style={{
+              background:C.darkest,color:C.ivory,
+              border:"none",padding:"0.62rem 1.4rem",borderRadius:4,
+              cursor:isReviewing?"wait":"pointer",
+              fontFamily:"system-ui,sans-serif",fontSize:"0.86rem",fontWeight:500,
+              display:"flex",alignItems:"center",gap:"0.45rem"}}>
+              {isReviewing?<><Spinner/> Reviewing…</>:feedback?"Review again":"Review my answers"}
+            </button>
             {isDone&&currentStep<7&&(
-              <button onClick={handleContinue} style={{background:C.green,color:C.white,border:"none",padding:"0.62rem 1.4rem",borderRadius:4,cursor:"pointer",fontFamily:"system-ui,sans-serif",fontSize:"0.86rem",fontWeight:600}}>
+              <button onClick={()=>goToStep(currentStep+1)} style={{background:C.green,color:C.white,border:"none",padding:"0.62rem 1.4rem",borderRadius:4,cursor:"pointer",fontFamily:"system-ui,sans-serif",fontSize:"0.86rem",fontWeight:600}}>
                 Continue to Step {currentStep+2} →
               </button>
             )}
@@ -2585,10 +1500,18 @@ export default function IdeationJourney() {
             )}
           </div>
 
-          <FeedbackPanel fb={feedback}/>
+          <div role="status">
+            {showVal&&!formComplete&&<Notice>Fill in the parts marked in red, then ask for a review. The ? buttons show examples.</Notice>}
+            {reviewError&&<Notice>{reviewError}</Notice>}
+          </div>
+          <div ref={feedbackRef}>
+            <FeedbackPanel key={`${currentStep}-${reviewed[currentStep]}`} fb={feedback} stale={isStale(currentStep)}
+              form={forms[currentStep]} onSetField={(path,val)=>setForm(currentStep,setAt(forms[currentStep],path,val))}/>
+          </div>
 
         </main>
       </div>
     </div>
+    </StoryContext.Provider>
   );
 }

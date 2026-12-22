@@ -1,21 +1,22 @@
 # Oracle AI Innovation Sprint — Ideation Journey
 ## Local Setup & Vercel Deployment
 
-### Project structure (create this on your machine)
+### Project structure
 ```
-ideation-journey/
-├── api/
-│   └── review.js          ← paste contents of api_review.js
-├── src/
-│   ├── main.jsx            ← paste contents of main.jsx
-│   └── IdeationJourney.jsx ← paste contents of IdeationJourney.jsx
-├── index.html
-├── package.json
-├── vite.config.js
-├── vercel.json
-├── .env                    ← create this yourself (do NOT commit)
-└── .gitignore
+oracle-ideation-journey/
+├── api/review.js          ← server: calls the AI reviewer, holds the key
+├── journeyCore.js         ← the 8 steps, approval criteria and approval rule
+├── helpContent.js         ← every example and tip behind the "?" buttons
+├── IdeationJourney.jsx    ← the screens
+├── main.jsx, index.html, package.json, vite.config.js, vercel.json
+└── .env                   ← create this yourself (git ignores it)
 ```
+
+### How approval works
+The AI judges each criterion in `journeyCore.js` as met, partial or missing. The code then approves the step only when every required criterion is met. Customers see the same list under "How this step gets approved". To change what is required, edit `CRITERIA`: `R(...)` blocks approval, `A(...)` is advice only.
+
+### Changing the AI model (optional)
+Set `REVIEW_MODEL` in `.env` and in Vercel. The default is `claude-sonnet-4-6`.
 
 ### 1. Create the .env file (local dev only)
 ```
@@ -36,7 +37,7 @@ npm install -g vercel
 ```bash
 npm run dev
 # Opens at http://localhost:3000
-# Both the React app and /api/review run on the same port
+# The app and the AI reviewer both run on this port
 ```
 
 ### 5. Deploy to Vercel
@@ -67,6 +68,7 @@ You'll get a public URL like `https://ideation-journey-abc.vercel.app`
 ### Admin PIN
 The admin override PIN is: **SPRINT**
 Change it in `IdeationJourney.jsx` at the top: `const ADMIN_PIN = "SPRINT";`
+This PIN is part of the page code, so a technical visitor could find it. Treat it as a convenience, not as security.
 
 ### Future deploys
 After any code change:
