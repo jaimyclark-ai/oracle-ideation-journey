@@ -1078,7 +1078,7 @@ function ReviewChecklist({idx}) {
     <details style={{border:`1px solid ${C.creamDk}`,borderRadius:6,background:C.white,padding:"0.7rem 1.1rem",
       marginBottom:"1.1rem",fontFamily:"system-ui,sans-serif",fontSize:"0.84rem",lineHeight:1.5,color:C.muted}}>
       <summary style={{cursor:"pointer",fontWeight:600,color:C.ink}}>How this step gets approved</summary>
-      <p style={{margin:"0.6rem 0 0.4rem"}}>An AI reviewer checks your answers against this list. You're approved when every point is met. If one isn't, you'll see why and what to write.</p>
+      <p style={{margin:"0.6rem 0 0.4rem"}}>An AI reviewer checks your answers against this list. You're approved when these points are met. One that's nearly there won't hold you up. If you're not approved yet, you'll see why and what to write.</p>
       <ul style={{margin:0,paddingLeft:"1.1rem"}}>{must.map(row)}</ul>
       {nice.length>0&&<>
         <p style={{margin:"0.6rem 0 0.4rem"}}>Also checked, but won't hold you up:</p>
@@ -1117,8 +1117,8 @@ function Rewrite({rw, form, onSetField}) {
 function FeedbackPanel({fb, stale, form, onSetField}) {
   if(!fb) return null;
   const must = fb.criteria.filter(c=>c.required);
-  const todo = must.filter(c=>c.status!=="met"), met = fb.criteria.filter(c=>c.status==="met");
-  const nice = fb.criteria.filter(c=>!c.required&&c.status!=="met");
+  const todo = fb.approved ? [] : must.filter(c=>c.status!=="met"), met = fb.criteria.filter(c=>c.status==="met");
+  const nice = fb.criteria.filter(c=>(fb.approved||!c.required)&&c.status!=="met");
   const tone = fb.approved ? C.green : C.red;
   const head = (text,color) => <div style={{fontSize:"0.8rem",fontWeight:700,color,margin:"1.1rem 0 0.5rem"}}>{text}</div>;
   const item = (c,color) => (
@@ -1131,7 +1131,7 @@ function FeedbackPanel({fb, stale, form, onSetField}) {
   return (
     <div style={{borderRadius:6,overflow:"hidden",border:`1px solid ${fb.approved?"#b7dfc9":"#f3c5b9"}`,marginBottom:"1.2rem",fontFamily:"system-ui,sans-serif"}}>
       <div style={{padding:"0.75rem 1.2rem",background:fb.approved?C.greenLt:C.redLt,fontSize:"0.9rem",fontWeight:700,color:tone}}>
-        {fb.approved?"Approved":"Not ready yet"}{must.length>0&&`: ${must.length-todo.length} of ${must.length} points met`}
+        {fb.approved?"Approved":"Not ready yet"}{must.length>0&&`: ${must.filter(c=>c.status==="met").length} of ${must.length} points met`}
       </div>
       <div style={{padding:"1rem 1.2rem",background:C.white}}>
         {stale&&<div style={{fontSize:"0.82rem",color:C.goldDk,fontWeight:600,marginBottom:"0.6rem"}}>You've changed your answers since this review. Select "Review again" when you're ready.</div>}

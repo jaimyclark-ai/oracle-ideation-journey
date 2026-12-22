@@ -13,7 +13,7 @@ oracle-ideation-journey/
 ```
 
 ### How approval works
-The AI judges each criterion in `journeyCore.js` as met, partial or missing. The code then approves the step only when every required criterion is met. Customers see the same list under "How this step gets approved". To change what is required, edit `CRITERIA`: `R(...)` blocks approval, `A(...)` is advice only.
+The AI judges each criterion in `journeyCore.js` as met, partial or missing. The code then approves the step when nothing required is missing and at most one point is only partly met. That point is shown as a suggestion. Customers see the same list under "How this step gets approved". To change what is required, edit `CRITERIA`: `M(...)` must be fully met, `R(...)` is required, `A(...)` is advice only. `NEARLY_THERE_ALLOWED` sets how many partly met points are let through (0 is strictest).
 
 ### Changing the AI model (optional)
 Set `REVIEW_MODEL` in `.env` and in Vercel. The default is `claude-sonnet-4-6`.

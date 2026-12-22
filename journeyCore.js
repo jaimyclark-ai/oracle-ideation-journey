@@ -48,13 +48,18 @@ export const STEPS = [
 ];
 
 // ── Approval criteria ────────────────────────────────────────────────────────
-// Each criterion: id, required (blocks approval) or not (advice only), and text.
+// Each criterion: id, text, and how much it matters.
+// M = must be fully met. R = required. A = advice only, never blocks.
+// One R that is nearly there ("partial") is allowed through as a suggestion;
+// raise or lower NEARLY_THERE_ALLOWED to make approval easier or stricter.
+export const NEARLY_THERE_ALLOWED = 1;
+const M = (id, text) => ({ id, required: true, strict: true, text });
 const R = (id, text) => ({ id, required: true, text });
 const A = (id, text) => ({ id, required: false, text });
 
 export const CRITERIA = [
   [ // 1 Problem Definition
-    R("specific", "The problem statement names a specific process and what goes wrong in it, not a general goal like 'improve operations'"),
+    M("specific", "The problem statement names a specific process and what goes wrong in it, not a general goal like 'improve operations'"),
     R("single", "It focuses on one process. Several effects of that process, such as being slow and causing errors, still count as one problem"),
     R("ai_fit", "It needs AI to read, judge, generate or spot patterns. A simple rule or a standard report would not solve it"),
     R("buildable", "A meaningful prototype could be built in 24–48 hours"),
@@ -77,7 +82,7 @@ export const CRITERIA = [
   ],
   [ // 4 Demo Scenarios
     R("given", "GIVEN sets a specific, realistic starting situation"),
-    R("when", "WHEN is one action or event that an audience could see happen, such as opening a screen"),
+    R("when", "WHEN is one action or event that an audience could see happen, such as opening a screen. It does not need to explain how the AI is started"),
     R("then", "THEN says exactly what the AI produces, not just that it 'processes' or 'analyzes'"),
     R("wow", "WOW is a concrete moment whose value a non-technical executive would see at once"),
     R("buildable", "The scenario could be built as a prototype in 24–48 hours"),
@@ -87,7 +92,7 @@ export const CRITERIA = [
     R("exclusions", "Out-of-scope items name the specific things that will not be built"),
     R("buildable", "The in-scope list is realistic for 24–48 hours of build time"),
     R("matches_demo", "The in-scope items cover everything the Step 4 demo scenario needs"),
-    R("tech_open", "No specific technology product is required. That choice stays open during the Sprint"),
+    R("tech_open", "No particular vendor's product is named as a must-use. Saying the AI works live is fine"),
   ],
   [ // 6 Success Criteria
     R("business", "At least one business outcome has a number, even a rough estimate"),
@@ -106,10 +111,10 @@ export const CRITERIA = [
   ],
   [ // 8 Team Makeup
     R("customer_roles", "A Business Owner and a Subject Matter Expert are identified by name or title"),
-    R("sponsor", "An Executive Sponsor who can make the decision is identified, and their Day 2 attendance status is stated"),
+    M("sponsor", "An Executive Sponsor who can make the decision is identified, and their Day 2 attendance status is stated"),
     R("availability", "Both Sprint days have a date or target date, and the availability of the Business Owner and Subject Matter Expert is stated"),
     A("sponsor_confirmed", "The Executive Sponsor is confirmed for the Day 2 readout, and the Business Owner and Subject Matter Expert for both days"),
-    A("oracle_roles", "The Oracle leads are named. If they are blank, Oracle will assign them, so this never holds the customer up"),
+    A("oracle_roles", "The Oracle leads are named, or left blank for Oracle to assign. Blank is fine"),
     A("extended", "The optional roles (UX Designer, University Ambassador, Partner, AI Specialist) have been considered"),
   ],
 ];
@@ -390,7 +395,8 @@ Respond ONLY with valid JSON, no markdown:
 
 // ── The approval rule ────────────────────────────────────────────────────────
 // The AI judges each criterion. This code, not the AI, makes the final call:
-// approved only when every required criterion is met.
+// approved when nothing required is missing and at most
+// NEARLY_THERE_ALLOWED is partial. Strict criteria must be fully met.
 export function decide(idx, form, raw) {
   const text = v => (typeof v === "string" ? v.trim() : "");
   const criteria = CRITERIA[idx].map(c => {
@@ -398,7 +404,8 @@ export function decide(idx, form, raw) {
     if (!r || !["met", "partial", "missing"].includes(r.status)) throw new Error(`Review is missing criterion "${c.id}"`);
     return { ...c, status: r.status, why: text(r.why), fix: text(r.fix) };
   });
-  const approved = criteria.every(c => !c.required || c.status === "met");
+  const open = criteria.filter(c => c.required && c.status !== "met");
+  const approved = open.length <= NEARLY_THERE_ALLOWED && open.every(c => c.status === "partial" && !c.strict);
   const rewrites = approved ? [] : (Array.isArray(raw.rewrites) ? raw.rewrites : []).flatMap(r => {
     const path = text(r?.path).replace(/^\[|\]$/g, "");
     const key = path.split(".").filter(p => !/^\d+$/.test(p)).pop();
